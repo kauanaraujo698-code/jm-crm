@@ -1,6 +1,6 @@
 # Sistema JM Imóveis
 
-Feito pela Criar Araújo. O site fica em `web/` e o banco de dados no Supabase (projeto `jm-imoveis-crm`, região São Paulo).
+Feito pela Criar Araújo. O site fica em `docs/` e o banco de dados no Supabase (projeto `jm-imoveis-crm`, região São Paulo).
 
 ## Primeiro acesso
 1. No painel do Supabase, abra **Authentication > Users > Add user**, informe o e-mail e a senha do administrador e marque **Auto Confirm User**.
@@ -17,4 +17,4 @@ No Asaas, crie um webhook de cobranças apontando para
 `https://ekidiclzuibjdmqgxxcx.supabase.co/functions/v1/asaas-webhook`, com o mesmo token.
 
 ## Publicar
-Sirva a pasta `web/` em qualquer hospedagem estática (GitHub Pages, Netlify, Vercel).
+Sirva a pasta `docs/` em qualquer hospedagem estática (GitHub Pages, Netlify, Vercel).
