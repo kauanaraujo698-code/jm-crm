@@ -110,6 +110,7 @@ async function responde(cvId: string, ultima: string) {
     const c = await ok(adm.from("whats_config").select("*").eq("id", 1).single());
     let cv = await ok(adm.from("conversas").select("*").eq("id", cvId).single());
     if (!c.ligado || !c.agente_ligado || c.pausado || cv.bloqueado || (cv.pausada_ate && new Date(cv.pausada_ate) > new Date())) return;
+    if (c.agente_so_novos && (cv.conhecido || cv.cliente_id)) { await ok(adm.from("conversas").update({ precisa_humano: true }).eq("id", cvId)); return; } // já fala com a equipe
     let x: any;
     try { x = await pensa(await ok(adm.from("mensagens").select("autor,texto").eq("conversa_id", cvId).eq("antiga", false).order("id", { ascending: false }).limit(20))); } catch (e) { console.error(e); await ok(adm.from("conversas").update({ precisa_humano: true }).eq("id", cvId)); return; }
     cv = await ok(adm.from("conversas").select("*").eq("id", cvId).single()); // alguém pode ter assumido enquanto a IA pensava
