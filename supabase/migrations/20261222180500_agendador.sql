@@ -1,0 +1,5 @@
+-- Agendador: notificações a cada 5 minutos e envios automáticos do WhatsApp a cada 2 (só quando ligado e conectado)
+create extension if not exists pg_cron;
+create extension if not exists pg_net;
+select cron.schedule('jm-notificar','*/5 * * * *',$$ select net.http_post(url:='https://ekidiclzuibjdmqgxxcx.supabase.co/functions/v1/notificar', headers:=jsonb_build_object('Content-Type','application/json','x-jm-token',(select valor from public.segredos_internos where nome='whats')), body:='{"acao":"ciclo"}'::jsonb, timeout_milliseconds:=30000) where exists(select 1 from public.push_aparelhos) $$);
+select cron.schedule('jm-whatsapp','*/2 * * * *',$$ select net.http_post(url:='https://ekidiclzuibjdmqgxxcx.supabase.co/functions/v1/whatsapp', headers:=jsonb_build_object('Content-Type','application/json','x-jm-token',(select valor from public.segredos_internos where nome='whats')), body:='{"acao":"ciclo"}'::jsonb, timeout_milliseconds:=30000) where exists(select 1 from public.whats_config where ligado and not pausado and estado='open') $$);

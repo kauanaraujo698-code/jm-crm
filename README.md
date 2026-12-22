@@ -23,3 +23,14 @@ Toda a estrutura está em `supabase/migrations/`, na ordem dos nomes. Para mudar
 Aplique primeiro as migrações, depois as funções e por último o site.
 
 Sirva a pasta `docs/` em qualquer hospedagem estática (GitHub Pages, Netlify, Vercel).
+
+## Notificações no celular
+As chaves são criadas sozinhas pela função `notificar`. Cada pessoa liga em Configurações > Notificações no celular.
+
+## WhatsApp por QR code
+Precisa de um servidor próprio com a Evolution API v2 ligado 24h. Em Edge Functions > Secrets, cadastre:
+- `EVOLUTION_URL`: endereço https do servidor
+- `EVOLUTION_KEY`: chave global do servidor
+- `GEMINI_API_KEY`: chave da IA (e, se quiser, `GEMINI_MODELO`)
+
+Depois, gere o QR code em Configurações > Conexão do WhatsApp. Não é a conexão oficial da Meta: há risco de bloqueio do número, mesmo com as travas.

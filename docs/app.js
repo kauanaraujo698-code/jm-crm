@@ -1,6 +1,5 @@
 // Sistema JM Imóveis — Criar Araújo
 "use strict";
-{
 const SB_URL = "https://ekidiclzuibjdmqgxxcx.supabase.co";
 const SB_KEY = "sb_publishable_DoVQYgBgNgpY30BVNyXvXg_kqzbuio5";
 const sb = window.MOCK_SB || supabase.createClient(SB_URL, SB_KEY);
@@ -34,12 +33,12 @@ const tag = (t, c = "") => `<span class="tag ${c}">${esc(t)}</span>`;
 const bt = (a, t, i = "", c = "") => `<button type="button" class="bt ${c}" data-a="${a}" data-i="${esc(i)}">${t}</button>`;
 const opt = (a, s, vazio) => (vazio !== undefined ? `<option value="">${esc(vazio)}</option>` : "") + a.map(o => { const [v, t] = Array.isArray(o) ? o : [o, o]; return `<option value="${esc(v)}"${String(v) === String(s ?? "") ? " selected" : ""}>${esc(t)}</option>`; }).join("");
 const tbl = (h, rows, foot, max = Infinity) => `<div class="scroll"><table><thead><tr>${h.map(x => `<th class="${x.endsWith("$") ? "n" : ""}">${x.replace(/\$$/, "")}</th>`).join("")}</tr></thead><tbody>${rows.slice(0, max).map(r => `<tr>${r.map((c, k) => `<td class="${h[k].endsWith("$") ? "n" : ""}">${c ?? ""}</td>`).join("")}</tr>`).join("") || `<tr><td colspan="${h.length}" class="vazio">Nada por aqui ainda.</td></tr>`}${rows.length > max ? `<tr><td colspan="${h.length}" class="vazio">Mostrando ${max} de ${rows.length}. Use a busca para achar os demais.</td></tr>` : ""}</tbody>${foot ? `<tfoot><tr>${foot.map((c, k) => `<td class="${h[k].endsWith("$") ? "n" : ""}">${c ?? ""}</td>`).join("")}</tr></tfoot>` : ""}</table></div>`;
-const ERROS = [[/clientes_doc_uq/, "Já existe um cliente com esse CPF ou CNPJ"], [/clientes_doc_valido/, "CPF ou CNPJ inválido"], [/contratos_locacao_ativa_uq/, "Este imóvel já tem um contrato de locação ativo"], [/cobrancas_\w+_ativa_uq/, "Já existe uma cobrança ativa. Veja em Boletos e Pix"], [/row-level security|permission denied/i, "Você não tem permissão para isso"], [/JSON object requested|PGRST116/, "Registro não encontrado ou sem permissão"], [/foreign key/, "Há outros registros ligados a este"], [/violates check|invalid input/, "Confira os valores preenchidos"], [/JWT|token is expired/i, "Sua sessão expirou. Entre de novo"], [/Failed to (fetch|send)|NetworkError|Load failed/i, "Sem conexão. Verifique a internet e tente de novo"]];
+const ERROS = [[/clientes_doc_uq/, "Já existe um cliente com esse CPF ou CNPJ"], [/clientes_doc_valido/, "CPF ou CNPJ inválido"], [/contratos_locacao_ativa_uq/, "Este imóvel já tem um contrato de locação ativo"], [/cobrancas_\w+_ativa_uq/, "Já existe uma cobrança ativa. Veja em Boletos e Pix"], [/row-level security|permission denied/i, "Você não tem permissão para isso"], [/JSON object requested|PGRST116/, "Registro não encontrado ou sem permissão"], [/despesas_check|descontar/, "Só conta do proprietário pode ser descontada"], [/foreign key/, "Há outros registros ligados a este"], [/violates check|invalid input/, "Confira os valores preenchidos"], [/JWT|token is expired/i, "Sua sessão expirou. Entre de novo"], [/Failed to (fetch|send)|NetworkError|Load failed/i, "Sem conexão. Verifique a internet e tente de novo"]];
 const err = e => { console.warn(e); const m = e?.message || String(e); toast(ERROS.find(x => x[0].test(m))?.[1] || m); };
 
 // ---------- dados ----------
-const T = ["config", "profiles", "clientes", "imoveis", "contratos", "reajustes", "alugueis", "promissorias", "cobrancas", "analises_renda"];
-const D = Object.fromEntries(T.map(t => [t, []]));
+const T = ["config", "profiles", "clientes", "imoveis", "contratos", "reajustes", "alugueis", "promissorias", "cobrancas", "analises_renda", "documentos", "vistorias", "despesas", "leads", "visitas", "exigencias", "whats_config", "campanhas", "avisos"];
+const D = Object.fromEntries([...T, "conversas"].map(t => [t, []]));
 let EU = null, CFG = {};
 async function carregar(t) {
   let out = [], de = 0;
@@ -52,8 +51,8 @@ async function carregar(t) {
   return out;
 }
 const pode = a => EU && (EU.perfil === "admin" || EU.permissoes.includes(a));
-async function recarregar(...ts) { await Promise.all((ts.length ? ts : T).filter(t => t === "config" || t === "profiles" || pode(AREA[t])).map(carregar)); }
-const AREA = { clientes: "clientes", analises_renda: "clientes", imoveis: "imoveis", contratos: "contratos", reajustes: "contratos", alugueis: "financeiro", promissorias: "financeiro", cobrancas: "financeiro" };
+async function recarregar(...ts) { await Promise.all((ts.length ? ts : T).filter(t => t === "config" || t === "profiles" || AREA[t] === null || pode(AREA[t])).map(carregar)); }
+const AREA = { clientes: "clientes", analises_renda: "clientes", imoveis: "imoveis", contratos: "contratos", reajustes: "contratos", alugueis: "financeiro", promissorias: "financeiro", cobrancas: "financeiro", documentos: null, vistorias: "contratos", despesas: "financeiro", leads: "clientes", visitas: "clientes", exigencias: "clientes", whats_config: null, campanhas: "config", avisos: "financeiro" };
 const q = async p => { const { data, error } = await p; if (error) throw error; return data; };
 const ins = (t, o) => q(sb.from(t).insert(o).select().single());
 const upd = (t, id, o) => q(sb.from(t).update(o).eq("id", id).select().single());
@@ -77,12 +76,22 @@ const cent = v => Math.round(v * 100) / 100;
 // parte da imobiliária: comissão (fixa ou %) mais a parte dela na multa e nos juros recebidos
 const taxaAdm = a => {
   const k = ctr(a.contrato_id), v = N(a.valor), pago = a.status === "Pago" ? N(a.valor_pago ?? v) : v;
-  if (a.repassado_em && a.valor_repasse != null) return cent(pago - N(a.valor_repasse));
+  if (a.repassado_em && a.valor_repasse != null) return cent(pago - N(a.valor_repasse) - descontos(a));
   const base = Math.min(v, pago), extra = pago - base, fixa = k?.taxa_adm_valor != null, p = N(k?.taxa_adm_pct ?? CFG.com_aluguel_imob) / 100;
   const com = fixa ? Math.min(N(k.taxa_adm_valor), base) : base * p, d = CFG.encargos_destino || "dividir";
   return cent(com + (d === "imobiliaria" ? extra : d === "proprietario" ? 0 : extra * (fixa ? (v ? com / v : 0) : p)));
 };
 const repasse = a => cent(N(a.valor_pago ?? a.valor) - taxaAdm(a));
+// contas do proprietário que saem deste repasse: entram na ordem do vencimento enquanto couberem
+function contasDe(a) {
+  if (a.repassado_em) return D.despesas.filter(d => d.aluguel_id === a.id);
+  if (a.status !== "Pago") return [];
+  const im = ctr(a.contrato_id)?.imovel_id, fila = D.alugueis.filter(x => x.status === "Pago" && !x.repassado_em && ctr(x.contrato_id)?.imovel_id === im).sort((x, y) => x.vencimento > y.vencimento ? 1 : -1);
+  if (!im || fila[0]?.id !== a.id) return [];
+  let resta = repasse(a); return D.despesas.filter(d => d.imovel_id === im && d.descontar_repasse && !d.aluguel_id && d.status !== "Cancelada" && d.vencimento <= addD(hoje(), 31)).sort((x, y) => x.vencimento > y.vencimento ? 1 : -1).filter(d => N(d.valor) <= resta && (resta = cent(resta - N(d.valor)), true));
+}
+const descontos = a => cent(contasDe(a).reduce((t, d) => t + N(d.valor), 0));
+const liquido = a => a.repassado_em && a.valor_repasse != null ? N(a.valor_repasse) : cent(repasse(a) - descontos(a));
 const fimCtr = k => addM(k.inicio, k.prazo_meses);
 const proxReaj = k => { const base = k.ultimo_reajuste || k.inicio; let p = addM(k.inicio, 12); while (p <= base) p = addM(p, 12); return p; };
 const inadimplentes = () => D.alugueis.filter(a => a.status === "Aberto" && a.vencimento < hoje());
@@ -116,21 +125,22 @@ const corRes = s => s === "Aprovado" ? "ok" : s === "Atenção" ? "warn" : "bad"
 
 // ---------- navegação ----------
 const MENU = [
-  ["Painel", "painel", [["painel", "Visão do dia", null], ["relatorios", "Relatórios", "relatorios"]]],
-  ["Cadastros", "clientes", [["clientes", "Clientes", "clientes"], ["imoveis", "Imóveis", "imoveis"], ["contratos", "Contratos", "contratos"], ["renda", "Compatibilidade de renda", "clientes"]]],
-  ["Financeiro", "financeiro", [["alugueis", "Aluguéis do mês", "financeiro"], ["inadimplentes", "Inadimplentes", "financeiro"], ["reajustes", "Reajustes", "contratos"], ["promissorias", "Notas promissórias", "financeiro"], ["cobrancas", "Boletos e Pix", "financeiro"]]],
-  ["Configurações", "config", [["config", "Dados e regras", "config"], ["usuarios", "Usuários", "usuarios"]]],
+  ["Painel", "painel", [["painel", "Visão do dia", null], ["analise", "Análise", "clientes"], ["relatorios", "Relatórios", "relatorios"]]],
+  ["Atendimento", "atend", [["interessados", "Interessados", "clientes"], ["whatsapp", "WhatsApp", "clientes"], ["oportunidades", "Oportunidades", "clientes"], ["visitas", "Agenda de visitas", "clientes"], ["simulador", "Simulador", "imoveis"], ["automacoes", "Automações", "clientes"], ["disparo", "Disparo", "config"]]],
+  ["Cadastros", "clientes", [["clientes", "Clientes", "clientes"], ["imoveis", "Imóveis", "imoveis"], ["contratos", "Contratos", "contratos"], ["documentacao", "Documentação", "clientes"], ["renda", "Compatibilidade de renda", "clientes"]]],
+  ["Financeiro", "financeiro", [["alugueis", "Aluguéis do mês", "financeiro"], ["inadimplentes", "Inadimplentes", "financeiro"], ["contas", "Contas dos imóveis", "financeiro"], ["extratos", "Extratos", "financeiro"], ["reajustes", "Reajustes", "contratos"], ["promissorias", "Notas promissórias", "financeiro"], ["cobrancas", "Boletos e Pix", "financeiro"]]],
+  ["Configurações", "config", [["notificacoes", "Notificações no celular", null], ["config", "Dados e regras", "config"], ["site", "Site", "imoveis"], ["conexao", "Conexão do WhatsApp", "config"], ["modelos", "Modelos de contrato", "config"], ["importar", "Importar planilhas", "config"], ["usuarios", "Usuários", "usuarios"]]],
 ];
-const ICO = { painel: "M4 11 12 4l8 7v9H4zM10 20v-6h4v6", clientes: "M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20c0-4 3-6 6.5-6s6.5 2 6.5 6M16 4.5a3.5 3.5 0 0 1 0 6.5M18 14.5c2.2.8 3.5 2.6 3.5 5.5", financeiro: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM15 9c-.5-1-1.5-1.5-3-1.5s-3 .7-3 2.2c0 3 6 1.5 6 4.5 0 1.5-1.5 2.3-3 2.3s-2.5-.5-3-1.5M12 6v12", config: "M4 7h9M17 7h3M4 17h3M11 17h9M15 9.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM9 19.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z", seta: "M6 9l6 6 6-6" };
+const ICO = { atend: "M20 11.5a8 8 0 0 1-11.6 7.1L4 20l1.4-4.2A8 8 0 1 1 20 11.5zM8.5 11.5h.01M12 11.5h.01M15.5 11.5h.01", busca: "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM16 16l4.5 4.5", painel: "M4 11 12 4l8 7v9H4zM10 20v-6h4v6", clientes: "M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20c0-4 3-6 6.5-6s6.5 2 6.5 6M16 4.5a3.5 3.5 0 0 1 0 6.5M18 14.5c2.2.8 3.5 2.6 3.5 5.5", financeiro: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM15 9c-.5-1-1.5-1.5-3-1.5s-3 .7-3 2.2c0 3 6 1.5 6 4.5 0 1.5-1.5 2.3-3 2.3s-2.5-.5-3-1.5M12 6v12", config: "M4 7h9M17 7h3M4 17h3M11 17h9M15 9.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM9 19.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z", seta: "M6 9l6 6 6-6" };
 const ico = k => `<svg class="ico${k === "seta" ? " cv" : ""}" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICO[k]}"/></svg>`;
 let aberto = null;
 const st0 = () => ({ busca: "", papel: "", comp: mes1(), relDe: mes1(), relAte: addD(addM(mes1(), 1), -1), rel: "" });
 let pg = "painel", st = st0();
-const pagOk = p => MENU.some(g => g[2].some(x => x[0] === p && (!x[2] || pode(x[2]))));
+const pagOk = p => p === "folha" || MENU.some(g => g[2].some(x => x[0] === p && (!x[2] || pode(x[2]))));
 
 const nav = () => { const ni = inadimplentes().length; return MENU.map(g => { const it = g[2].filter(x => !x[2] || pode(x[2])); if (!it.length) return ""; const on = it.some(x => x[0] === pg), op = aberto === null ? on : aberto === g[0], bd = g[0] === "Financeiro" && ni && !op ? `<b>${ni}</b>` : ""; return `<button type="button" class="gp ${on ? "on" : ""}" data-a="grupo" data-i="${g[0]}" aria-expanded="${op}">${ico(g[1])}${g[0]}${bd}${ico("seta")}</button>${op ? `<div class="sub">${it.map(x => `<a href="#${x[0]}" class="${x[0] === pg ? "on" : ""}"${x[0] === pg ? ' aria-current="page"' : ""}>${x[1]}${x[0] === "inadimplentes" && ni ? `<b>${ni}</b>` : ""}</a>`).join("")}</div>` : ""}`; }).join(""); };
 function moldura() {
-  $("#raiz").innerHTML = `<div id="app"><aside><img src="logo-claro.png" alt="JM Imóveis"><nav>${nav()}</nav>
+  $("#raiz").innerHTML = `<div id="app"><aside><img src="logo-claro.png" alt="JM Imóveis"><button type="button" class="gp" data-a="buscaG">${ico("busca")}Buscar em tudo</button><nav>${nav()}</nav>
   <div class="eu"><b>${esc(EU.nome)}</b><br>${esc({ admin: "Administrador", corretor: "Corretor", financeiro: "Financeiro" }[EU.perfil])}<br><button data-a="senha">Trocar senha</button><button data-a="sair">Sair</button></div></aside><main id="v"></main></div>`;
 }
 const moldura2 = () => { $("#app nav").innerHTML = nav(); };
@@ -175,7 +185,7 @@ const FC = (l, n, v) => `<label class="ck"><input type="checkbox" name="${n}" va
 const dlg = h => { const g = $("#dg"); g.innerHTML = h; if (!g.open) g.showModal(); g.scrollTop = 0; };
 const fecha = () => $("#dg").open && $("#dg").close();
 const form = (t, id, corpo, ok = "Salvar", extra = "") => dlg(`<form data-f="${id}"><div class="row sp" style="margin-bottom:14px"><h2 style="margin:0">${t}</h2>${extra}</div><div class="fm">${corpo}</div><div class="row" style="margin-top:18px"><button class="bt p">${ok}</button>${bt("fecha", "Cancelar")}</div></form>`);
-const fCli = (c = {}) => form(c.id ? "Editar cliente" : "Novo cliente", "cli", `<input type="hidden" name="id" value="${esc(c.id || "")}">
+const fCli = (c = {}) => form(c.id ? "Editar cliente" : "Novo cliente", "cli", `<input type="hidden" name="lead_id" value="${esc(c.lead_id || "")}"><input type="hidden" name="id" value="${esc(c.id || "")}">
   <h3 style="border:0;margin:0;padding:0">Dados pessoais</h3>
   ${FS("Pessoa", "tipo_pessoa", opt([["PF", "Física"], ["PJ", "Jurídica"]], c.tipo_pessoa))}${F("Nome completo", "nome", c.nome, "required maxlength=120", "w2")}${F("CPF ou CNPJ", "cpf_cnpj", c.cpf_cnpj, "maxlength=20")}
   ${F("RG", "rg", c.rg)}${F("Nascimento", "nascimento", c.nascimento, "type=date")}${FS("Estado civil", "estado_civil", opt(["Solteiro(a)", "Casado(a)", "União estável", "Divorciado(a)", "Viúvo(a)"], c.estado_civil, "—"))}${F("Profissão", "profissao", c.profissao)}
@@ -189,7 +199,7 @@ const fCli = (c = {}) => form(c.id ? "Editar cliente" : "Novo cliente", "cli", `
   <label class="w">Observações<textarea name="observacoes">${esc(c.observacoes || "")}</textarea></label>`);
 function verCli(id) {
   const c = cli(id), ks = D.contratos.filter(k => [k.locatario_id, k.proprietario_id, k.fiador_id].includes(id)), ims = D.imoveis.filter(i => i.proprietario_id === id), an = D.analises_renda.filter(a => a.cliente_id === id).sort((a, b) => a.created_at < b.created_at ? 1 : -1);
-  dlg(`<div class="in"><div class="row sp"><div><h2 style="margin:0">${esc(c.nome)}</h2><span class="mut">${c.papeis.map(esc).join(", ") || "Sem tipo"}</span></div><div class="row">${bt("cliEd", "Editar", id, "p")}${bt("rendaDe", "Analisar renda", id)}${bt("fecha", "Fechar")}</div></div>
+  dlg(`<div class="in"><div class="row sp"><div><h2 style="margin:0">${esc(c.nome)}</h2><span class="mut">${c.papeis.map(esc).join(", ") || "Sem tipo"}</span></div><div class="row">${bt("cliEd", "Editar", id, "p")}${bt("docs", "Documentos", "cliente_id|" + id)}${bt("rendaDe", "Analisar renda", id)}${pode("financeiro") && veTudo() && c.papeis.some(p => ["Proprietário", "Inquilino"].includes(p)) ? bt("portal", "Área do cliente", id) : ""}${bt("fecha", "Fechar")}</div></div>
   <div class="two" style="margin-top:16px"><dl class="dl">${[["CPF/CNPJ", c.cpf_cnpj], ["RG", c.rg], ["Nascimento", dt(c.nascimento)], ["Estado civil", c.estado_civil], ["Profissão", c.profissao], ["WhatsApp", c.whatsapp], ["Telefone", c.telefone], ["E-mail", c.email]].filter(x => x[1]).map(x => `<dt>${x[0]}</dt><dd>${esc(x[1])}</dd>`).join("")}</dl>
   <dl class="dl">${[["Endereço", [c.endereco, c.numero, c.complemento, c.bairro, c.cidade, c.uf].filter(Boolean).join(", ")], ["Renda total", rendaCli(c) ? R(rendaCli(c)) + (c.renda_comprovada ? " (comprovada)" : "") : ""], ["Cônjuge", c.conjuge_nome], ["Repasse", [c.repasse_banco, c.repasse_agencia, c.repasse_conta].filter(Boolean).join(" / ") + (c.repasse_pix ? " · Pix " + c.repasse_pix : "")]].filter(x => x[1]).map(x => `<dt>${x[0]}</dt><dd>${esc(x[1])}</dd>`).join("")}</dl></div>
   ${c.observacoes ? `<p style="margin-top:12px;white-space:pre-wrap">${esc(c.observacoes)}</p>` : ""}
@@ -221,7 +231,7 @@ const STIM = ["Incompleto", "Disponível", "Reservado", "Alugado", "Vendido", "I
 V.imoveis = () => {
   const b = nrm(st.busca), porData = D.imoveis.some(i => i.anunciado_em) && st.ordem !== "codigo", inc = D.imoveis.filter(i => i.status === "Incompleto").length;
   const L = D.imoveis.filter(i => (!b || nrm([i.codigo, i.tipo, i.endereco, i.bairro, i.cidade, i.titulo, nomeCli(i.proprietario_id)].join(" ")).includes(b)) && (!st.papel || i.status === st.papel)).sort((a, b) => porData && (a.anunciado_em || "") !== (b.anunciado_em || "") ? ((a.anunciado_em || "") < (b.anunciado_em || "") ? 1 : -1) : a.codigo.localeCompare(b.codigo, undefined, { numeric: true }));
-  const T1 = L => tbl([...(porData ? ["Anúncio"] : []), "Foto", "Código", "Imóvel", "Proprietário", "Finalidade", "Valor$", "Status", ""], L.map(i => [...(porData ? [dt(i.anunciado_em)] : []), mini(i), `<b style="white-space:nowrap">${esc(i.codigo)}</b>`, esc(i.tipo) + (i.quartos ? ` · ${i.quartos} dorm.` : "") + (i.area_construida || i.area ? ` · ${String(i.area_construida || i.area).replace(".", ",")} m²` : "") + "<br>" + `<span class="mut">${esc(endImv(i))}${i.cidade && i.cidade !== "Campinas" ? " · " + esc(i.cidade) : ""}</span>`, esc(nomeCli(i.proprietario_id)), i.finalidade, N(i.valor) ? R(i.valor) : "—", tag(i.status, i.status === "Disponível" ? "ok" : i.status === "Incompleto" ? "warn" : "") + (i.status === "Incompleto" ? `<br><span class="mut">Falta: ${faltaImv(i).join(", ") || "confirmar"}</span>` : ""), `<div class="row">${bt("imEd", i.status === "Incompleto" ? "Completar" : "Editar", i.id, "s")}${bt("imFotos", `Fotos${i.fotos?.length ? ` (${i.fotos.length})` : ""}`, i.id, "s")}${["Disponível", "Incompleto"].includes(i.status) && N(i.valor) ? bt("rendaIm", "Compatíveis", i.id, "s") : ""}${/^https:\/\//.test(i.origem_url || "") ? `<a class="bt s" href="${esc(i.origem_url)}" target="_blank" rel="noopener">Ver post</a>` : ""}</div>`]), null, 300);
+  const T1 = L => tbl([...(porData ? ["Anúncio"] : []), "Foto", "Código", "Imóvel", "Proprietário", "Finalidade", "Valor$", "Status", ""], L.map(i => [...(porData ? [dt(i.anunciado_em)] : []), mini(i), `<b style="white-space:nowrap">${esc(i.codigo)}</b>`, esc(i.tipo) + (i.quartos ? ` · ${i.quartos} dorm.` : "") + (i.area_construida || i.area ? ` · ${String(i.area_construida || i.area).replace(".", ",")} m²` : "") + "<br>" + `<span class="mut">${esc(endImv(i))}${i.cidade && i.cidade !== "Campinas" ? " · " + esc(i.cidade) : ""}</span>`, esc(nomeCli(i.proprietario_id)), i.finalidade, N(i.valor) ? R(i.valor) : "—", tag(i.status, i.status === "Disponível" ? "ok" : i.status === "Incompleto" ? "warn" : "") + (i.status === "Incompleto" ? `<br><span class="mut">Falta: ${faltaImv(i).join(", ") || "confirmar"}</span>` : ""), `<div class="row">${bt("imEd", i.status === "Incompleto" ? "Completar" : "Editar", i.id, "s")}${bt("imFotos", `Fotos${i.fotos?.length ? ` (${i.fotos.length})` : ""}`, i.id, "s")}${bt("imVer", "Abrir", i.id, "s")}</div>`]), null, 300);
   const G = {}; if (porData) L.forEach(i => (G[i.anunciado_em ? i.anunciado_em.slice(0, 7) : ""] ??= []).push(i));
   return topo("Imóveis", (EU.perfil === "admin" ? bt("imImp", "Importar lista") : "") + bt("imNovo", "Novo imóvel", "", "p")) + `<div class="fil"><input class="w" id="busca" type="search" placeholder="Buscar por código, rua, bairro ou proprietário" value="${esc(st.busca)}"><select id="papel">${opt(STIM, st.papel, "Todos os status")}</select>${D.imoveis.some(i => i.anunciado_em) ? `<select id="ordem" aria-label="Ordem">${opt([["", "Por data do anúncio"], ["codigo", "Por código"]], st.ordem)}</select>` : ""}</div>
   ${inc ? `<p class="mut" style="margin-bottom:12px">${inc} imóvel(is) incompleto(s). Confirme se ainda está disponível e preencha o que falta: ao salvar completo, ele passa a "Disponível".</p>` : ""}
@@ -234,13 +244,13 @@ const fIm = (i = {}) => form(i.id ? "Editar " + esc(i.codigo) : "Novo imóvel", 
   ${F("Bairro", "bairro", i.bairro)}${F("Cidade", "cidade", i.cidade ?? "Campinas")}${F("CEP", "cep", i.cep)}${FS("Status", "status", opt(STIM, i.status || "Disponível"))}
   ${F("Valor (R$)", "valor", N(i.valor) ? i.valor : "", "type=number min=0 step=0.01")}${F("Condomínio (R$)", "condominio", i.condominio, "type=number min=0 step=0.01")}${F("IPTU por ano (R$)", "iptu_anual", i.iptu_anual, "type=number min=0 step=0.01")}${FS("Corretor", "corretor_id", opt(D.profiles.filter(u => u.ativo).map(u => [u.id, u.nome]), i.corretor_id ?? (EU.perfil === "corretor" ? EU.id : ""), "Nenhum"))}
   ${F("Área do terreno (m²)", "area", i.area, "type=number min=0 step=0.01")}${F("Área construída (m²)", "area_construida", i.area_construida, "type=number min=0 step=0.01")}${F("Quartos", "quartos", i.quartos, "type=number min=0")}${F("Suítes", "suites", i.suites, "type=number min=0")}${F("Banheiros", "banheiros", i.banheiros, "type=number min=0")}${F("Vagas", "vagas", i.vagas, "type=number min=0")}
-  ${F("Título do anúncio", "titulo", i.titulo, "", "w")}<label class="w">Descrição<textarea name="descricao">${esc(i.descricao || "")}</textarea></label><label class="w">Observações internas<textarea name="observacoes">${esc(i.observacoes || "")}</textarea></label>`);
+  ${F("Título do anúncio", "titulo", i.titulo, "", "w")}<div class="w">${FC("Mostrar no site quando estiver disponível", "publicar", i.publicar ?? true)}</div><label class="w">Descrição<textarea name="descricao">${esc(i.descricao || "")}</textarea></label><label class="w">Observações internas<textarea name="observacoes">${esc(i.observacoes || "")}</textarea></label>`);
 
 // contratos
 V.contratos = () => {
   const b = nrm(st.busca), L = D.contratos.filter(k => (!b || nrm([nomeCli(k.locatario_id), nomeCli(k.proprietario_id), imv(k.imovel_id)?.codigo, endImv(imv(k.imovel_id))].join(" ")).includes(b)) && (!st.papel || k.status === st.papel));
   return topo("Contratos", veTudo() ? bt("ctNovo", "Novo contrato", "", "p") : "") + `<div class="fil"><input class="w" id="busca" type="search" placeholder="Buscar por cliente ou imóvel" value="${esc(st.busca)}"><select id="papel">${opt(["Ativo", "Rascunho", "Encerrado"], st.papel, "Todos")}</select></div>
-  <section class="pn">${tbl(["Contrato", "Imóvel", "Valor$", "Vigência", "Próximo reajuste", "Status", ""], L.map(k => [`<b>${esc(nomeCli(k.locatario_id) || nomeCli(k.proprietario_id))}</b><br><span class="mut">${k.tipo}</span>`, esc(imvCurto(imv(k.imovel_id))), R(k.valor) + (k.tipo === "Locação" ? `<br><span class="mut">vence dia ${k.dia_vencimento}</span>` : ""), `${dt(k.inicio)} a ${dt(fimCtr(k))}`, k.tipo === "Locação" ? `${dt(proxReaj(k))}<br><span class="mut">${esc(k.indice)}</span>` : "—", tag(k.status, k.status === "Ativo" ? "ok" : "") + (k.status === "Ativo" && k.tipo !== "Venda" && fimCtr(k) < hoje() ? "<br>" + tag("Prazo vencido", "warn") : ""), `<div class="row">${veTudo() ? bt("ctEd", "Editar", k.id, "s") : ""}${veTudo() && k.tipo === "Locação" && k.status === "Ativo" && !agendado(k.id) ? bt("reaj", "Reajustar", k.id, "s") : ""}${bt("ctHist", "Histórico", k.id, "s")}</div>`]), null, 300)}</section>`;
+  <section class="pn">${tbl(["Contrato", "Imóvel", "Valor$", "Vigência", "Próximo reajuste", "Status", ""], L.map(k => [`<b>${esc(nomeCli(k.locatario_id) || nomeCli(k.proprietario_id))}</b><br><span class="mut">${k.tipo}</span>`, esc(imvCurto(imv(k.imovel_id))), R(k.valor) + (k.tipo === "Locação" ? `<br><span class="mut">vence dia ${k.dia_vencimento}</span>` : ""), `${dt(k.inicio)} a ${dt(fimCtr(k))}`, k.tipo === "Locação" ? `${dt(proxReaj(k))}<br><span class="mut">${esc(k.indice)}</span>` : "—", tag(k.status, k.status === "Ativo" ? "ok" : "") + (k.status === "Ativo" && k.tipo !== "Venda" && fimCtr(k) < hoje() ? "<br>" + tag("Prazo vencido", "warn") : ""), `<div class="row">${veTudo() ? bt("ctEd", "Editar", k.id, "s") : ""}${veTudo() && k.tipo === "Locação" && k.status === "Ativo" && !agendado(k.id) ? bt("reaj", "Reajustar", k.id, "s") : ""}${bt("ctHist", "Abrir", k.id, "s")}</div>`]), null, 300)}</section>`;
 };
 const clis = (s, papel) => opt(D.clientes.filter(c => !papel || c.papeis.includes(papel) || c.id === s).sort((a, b) => a.nome.localeCompare(b.nome)).map(c => [c.id, c.nome]), s, "—");
 const fCt = (k = {}) => form(k.id ? "Editar contrato" : "Novo contrato", "ct", `<input type="hidden" name="id" value="${esc(k.id || "")}">
@@ -248,7 +258,7 @@ const fCt = (k = {}) => form(k.id ? "Editar contrato" : "Novo contrato", "ct", `
   ${FS("Inquilino ou comprador", "locatario_id", clis(k.locatario_id), "w2")}${FS("Proprietário", "proprietario_id", clis(k.proprietario_id, "Proprietário"), "w2")}
   ${FS("Fiador", "fiador_id", clis(k.fiador_id, "Fiador"), "w2")}${FS("Garantia", "garantia", opt(["Fiador", "Caução", "Seguro-fiança", "Título de capitalização", "Sem garantia"], k.garantia, "—"))}${F("Valor (R$)", "valor", k.valor, "type=number min=0 step=0.01 required")}
   ${F("Início", "inicio", k.inicio || hoje(), "type=date required")}${F("Prazo (meses)", "prazo_meses", k.prazo_meses ?? 30, "type=number min=1 required")}${F("Dia do vencimento", "dia_vencimento", k.dia_vencimento ?? 10, "type=number min=1 max=31 required")}${FS("Índice de reajuste", "indice", opt(["IGP-M", "IPCA", "INPC", "IVAR"], k.indice))}
-  ${F("Taxa de administração (%)", "taxa_adm_pct", k.taxa_adm_pct ?? CFG.com_aluguel_imob, "type=number min=0 max=100 step=0.01")}${F("Ou comissão fixa (R$)", "taxa_adm_valor", k.taxa_adm_valor, "type=number min=0 step=0.01 placeholder='Vazio = usa a %'")}${F("Último reajuste", "ultimo_reajuste", k.ultimo_reajuste, "type=date")}
+  ${F("Taxa de administração (%)", "taxa_adm_pct", k.taxa_adm_pct ?? CFG.com_aluguel_imob, "type=number min=0 max=100 step=0.01")}${F("Ou comissão fixa (R$)", "taxa_adm_valor", k.taxa_adm_valor, "type=number min=0 step=0.01 placeholder='Vazio = usa a %'")}${FS("Corretor", "corretor_id", opt(D.profiles.filter(u => u.ativo || u.id === k.corretor_id).map(u => [u.id, u.nome]), k.corretor_id, "Nenhum"))}${F("Último reajuste", "ultimo_reajuste", k.ultimo_reajuste, "type=date")}
   <label class="w">Observações<textarea name="observacoes">${esc(k.observacoes || "")}</textarea></label>`);
 
 // compatibilidade de renda
@@ -267,7 +277,8 @@ V.renda = () => {
 };
 function compativeis(id) {
   const i = imv(id), quer = i.finalidade === "Venda" ? ["Comprador", "Interessado"] : ["Inquilino", "Interessado"], L = D.clientes.filter(c => rendaCli(c) && (!c.papeis.length || c.papeis.some(p => quer.includes(p)))).map(c => ({ c, r: analisar(c, i) })).filter(x => x.r.resultado !== "Reprovado").sort((a, b) => b.r.resumo.renda - a.r.resumo.renda);
-  dlg(`<div class="in"><h2>Clientes compatíveis com ${esc(i.codigo)}</h2><p class="mut" style="margin-bottom:10px">${esc(endImv(i))} · ${R(i.valor)}</p>${tbl(["Cliente", "Renda$", "Resultado", ""], L.map(x => [esc(x.c.nome), R(x.r.resumo.renda), tag(x.r.resultado, corRes(x.r.resultado)), bt("rendaPar", "Detalhar", x.c.id + "|" + id, "s")]))}<div class="row" style="margin-top:14px">${bt("fecha", "Fechar")}</div></div>`);
+  const Q = D.leads.filter(l => leadAtivo(l) && temPerfil(l)).map(l => ({ l, r: pontos(l, i) })).filter(x => x.r && x.r.p >= 40).map(x => ({ ...x, k: chance(x.l, i, x.r) })).sort((a, b) => b.k.p - a.k.p).slice(0, 30);
+  dlg(`<div class="in"><h2>Quem combina com ${esc(i.codigo)}</h2><p class="mut" style="margin-bottom:10px">${esc(endImv(i))} · ${R(i.valor)}</p><h3>Interessados</h3>${tbl(["Nome", "Chance de fechar", "Por quê", ""], Q.map(({ l, r, k }) => [esc(l.nome), tag(`${k.p}% ${k.n}`, k.c), esc(r.por.join(", ")), `<div class="row">${bt("ldVer", "Abrir", l.id, "s")}${bt("ldOf", "Enviar", l.id + "|" + id, "s")}</div>`]))}<h3 style="margin-top:16px">Clientes com renda compatível</h3>${tbl(["Cliente", "Renda$", "Resultado", ""], L.map(x => [esc(x.c.nome), R(x.r.resumo.renda), tag(x.r.resultado, corRes(x.r.resultado)), bt("rendaPar", "Detalhar", x.c.id + "|" + id, "s")]))}<div class="row" style="margin-top:14px">${bt("fecha", "Fechar")}</div></div>`);
 }
 
 // aluguéis
@@ -275,9 +286,9 @@ const btCob = (campo, acao, id) => cobAtiva(campo, id) ? bt("go", "Ver cobrança
 V.alugueis = () => {
   const L = D.alugueis.filter(a => a.competencia === st.comp).map(a => ({ a, k: ctr(a.contrato_id) })).sort((x, y) => x.a.vencimento > y.a.vencimento ? 1 : -1), s = f => L.filter(x => f(x.a)).reduce((t, x) => t + N(x.a.valor_pago ?? x.a.valor), 0);
   return topo("Aluguéis do mês", `<input type="month" id="comp" value="${st.comp.slice(0, 7)}" style="width:auto">${bt("gerar", "Gerar aluguéis do mês", "", "p")}`) +
-  `<div class="kp"><div><strong>${R(s(a => a.status === "Pago"))}</strong>Recebido</div><div><strong>${R(s(a => a.status === "Aberto" && a.vencimento >= hoje()))}</strong>A vencer</div><div class="bad"><strong>${R(s(a => a.status === "Aberto" && a.vencimento < hoje()))}</strong>Atrasado</div><div><strong>${R(L.filter(x => x.a.status === "Pago" && !x.a.repassado_em).reduce((t, x) => t + repasse(x.a), 0))}</strong>A repassar</div></div>
+  `<div class="kp"><div><strong>${R(s(a => a.status === "Pago"))}</strong>Recebido</div><div><strong>${R(s(a => a.status === "Aberto" && a.vencimento >= hoje()))}</strong>A vencer</div><div class="bad"><strong>${R(s(a => a.status === "Aberto" && a.vencimento < hoje()))}</strong>Atrasado</div><div><strong>${R(L.filter(x => x.a.status === "Pago" && !x.a.repassado_em).reduce((t, x) => t + liquido(x.a), 0))}</strong>A repassar</div></div>
   <section class="pn">${tbl(["Vencimento", "Imóvel", "Inquilino", "Proprietário", "Valor$", "Situação", ""], L.map(({ a, k }) => { const e = encargos(a); return [dt(a.vencimento), esc(imvCurto(imv(k?.imovel_id))), esc(nomeCli(k?.locatario_id)), esc(nomeCli(k?.proprietario_id)), R(a.valor) + (e.dias ? `<br><span class="bad">${R(e.total)} com encargos</span>` : ""), a.status === "Pago" ? tag(a.forma === "Caução" ? "Caução" : "Pago " + dt(a.pago_em), "ok") + (a.repassado_em ? "<br>" + tag("Repassado", "ok") : "") : a.status === "Cancelado" ? tag("Cancelado") : e.dias ? tag(`Atrasado ${e.dias} dias`, "bad") : tag("A vencer", "warn"),
-    `<div class="row">${a.status === "Aberto" ? bt("baixa", "Dar baixa", a.id, "s p") + btCob("aluguel_id", "cobAl", a.id) : ""}${a.status === "Pago" && !a.repassado_em ? bt("repasse", "Repasse", a.id, "s") : ""}${bt("alEd", "Editar", a.id, "s")}</div>`]; }))}</section>
+    `<div class="row">${a.status === "Aberto" ? bt("baixa", "Dar baixa", a.id, "s p") + btCob("aluguel_id", "cobAl", a.id) : ""}${a.status === "Pago" && !a.repassado_em ? bt("repasse", "Repasse", a.id, "s") : ""}${a.status === "Pago" ? bt("recibo", "Recibo", a.id, "s") : ""}${bt("alEd", "Editar", a.id, "s")}</div>`]; }))}</section>
   <p class="mut">"Gerar aluguéis do mês" cria o aluguel de cada contrato de locação ativo, mesmo com o prazo vencido. Não duplica o que já existe.</p>`;
 };
 const fBaixa = a => { const e = encargos(a); form("Dar baixa no aluguel", "baixa", `<input type="hidden" name="id" value="${a.id}"><p class="w">${esc(nomeCli(ctr(a.contrato_id)?.locatario_id))} · vencimento ${dt(a.vencimento)}${e.dias ? ` · ${e.dias} dias de atraso` : ""}</p>${avisoCob("aluguel_id", a.id)}${F("Data do pagamento", "pago_em", hoje(), "type=date required")}${F("Valor recebido (R$)", "valor_pago", e.total.toFixed(2), "type=number min=0 step=0.01 required")}${FS("Forma", "forma", opt(["Pix", "Boleto", "Transferência", "Dinheiro", "Cartão", "Caução"]), "w2")}<label class="w">Observações<textarea name="observacoes">${esc(a.observacoes || "")}</textarea></label>`, "Confirmar baixa"); };
@@ -362,8 +373,8 @@ function relatorio(k) {
     h = ["Devedor", "Contato", "Referência", "Vencimento", "Dias$", "Valor$", "Encargos$", "Total$"]; rows = L.map(x => [x[0], x[1], x[2], dt(x[3]), x[4], R(x[5]), R(x[6]), R(x[7])]); foot = ["", "", "", "", "Total", R(L.reduce((t, x) => t + x[5], 0)), R(L.reduce((t, x) => t + x[6], 0)), R(L.reduce((t, x) => t + x[7], 0))];
   } else if (k === "repasses") {
     titulo = "Repasses a proprietários"; sub = ref;
-    const L = D.alugueis.filter(a => a.competencia === m && a.status === "Pago").map(a => { const c = ctr(a.contrato_id), p = cli(c?.proprietario_id); return [p?.nome || "", nomeIm(imv(c?.imovel_id)), N(a.valor_pago ?? a.valor), taxaAdm(a), repasse(a), a.repassado_em ? "Repassado " + dt(a.repassado_em) : "A repassar", [p?.repasse_pix && "Pix " + p.repasse_pix, [p?.repasse_banco, p?.repasse_agencia, p?.repasse_conta].filter(Boolean).join(" / ")].filter(Boolean).join(" · ")]; }).sort((a, b) => a[0].localeCompare(b[0]));
-    h = ["Proprietário", "Imóvel", "Recebido$", "Taxa$", "Repasse$", "Situação", "Dados para repasse"]; rows = L.map(x => [x[0], x[1], R(x[2]), R(x[3]), R(x[4]), x[5], x[6]]); foot = ["", "Total", R(L.reduce((t, x) => t + x[2], 0)), R(L.reduce((t, x) => t + x[3], 0)), R(L.reduce((t, x) => t + x[4], 0)), "", ""];
+    const L = D.alugueis.filter(a => a.competencia === m && a.status === "Pago").map(a => { const c = ctr(a.contrato_id), p = cli(c?.proprietario_id); return [p?.nome || "", nomeIm(imv(c?.imovel_id)), N(a.valor_pago ?? a.valor), taxaAdm(a), liquido(a), a.repassado_em ? "Repassado " + dt(a.repassado_em) : "A repassar", [p?.repasse_pix && "Pix " + p.repasse_pix, [p?.repasse_banco, p?.repasse_agencia, p?.repasse_conta].filter(Boolean).join(" / ")].filter(Boolean).join(" · "), descontos(a)]; }).sort((a, b) => a[0].localeCompare(b[0]));
+    h = ["Proprietário", "Imóvel", "Recebido$", "Taxa$", "Contas$", "Repasse$", "Situação", "Dados para repasse"]; rows = L.map(x => [x[0], x[1], R(x[2]), R(x[3]), R(x[7]), R(x[4]), x[5], x[6]]); foot = ["", "Total", R(L.reduce((t, x) => t + x[2], 0)), R(L.reduce((t, x) => t + x[3], 0)), R(L.reduce((t, x) => t + x[7], 0)), R(L.reduce((t, x) => t + x[4], 0)), "", ""];
   } else if (k === "reajustes") {
     titulo = "Reajustes de aluguel"; sub = per;
     const L = D.contratos.filter(c => c.tipo === "Locação" && c.status === "Ativo" && proxReaj(c) >= de && proxReaj(c) <= ate).sort((a, b) => proxReaj(a) > proxReaj(b) ? 1 : -1);
@@ -423,14 +434,12 @@ const A = {
   async fotoDel(k) { const [id, x] = k.split("|"); await upd("imoveis", id, { fotos: imv(id).fotos.filter(f => f !== x) }); await sb.storage.from("imoveis").remove([x]); await carregar("imoveis"); draw(); A.imFotos(id); toast("Foto removida"); },
   imImp() { form("Importar imóveis", "imimp", `<p class="w mut">Escolha o arquivo .json preparado pela Criar Araújo. Os imóveis entram como "Incompleto". Os que já foram importados não se repetem.</p><label class="w">Arquivo<input type="file" name="arq" id="f-arq" accept=".json" required></label>`, "Importar"); }, imEd(id) { fIm(imv(id)); }, rendaIm(id) { compativeis(id); },
   ctNovo() { fCt({}); }, ctEd(id) { fCt(ctr(id)); }, reaj(id) { fReaj(id); },
-  ctHist(id) { const k = ctr(id), R1 = D.reajustes.filter(r => r.contrato_id === id), Al = D.alugueis.filter(a => a.contrato_id === id).sort((a, b) => a.competencia < b.competencia ? 1 : -1); dlg(`<div class="in"><h2>${esc(nomeCli(k.locatario_id) || nomeCli(k.proprietario_id))} · ${k.tipo}</h2><p class="mut">${esc(imvCurto(imv(k.imovel_id)))}</p><h3 style="margin-top:14px">Reajustes</h3>${tbl(["Data", "Índice", "%$", "De$", "Para$"], R1.map(r => [dt(r.data) + (r.aplicado === false ? " " + tag("Agendado", "ok") : ""), esc(r.indice), pc(r.percentual), R(r.valor_anterior), R(r.valor_novo)]))}<h3 style="margin-top:14px">Aluguéis</h3>${tbl(["Competência", "Vencimento", "Valor$", "Situação"], Al.map(a => [mesNome(a.competencia), dt(a.vencimento), R(a.valor_pago ?? a.valor), tag(a.status, a.status === "Pago" ? "ok" : a.vencimento < hoje() && a.status === "Aberto" ? "bad" : "")]))}<div class="row" style="margin-top:14px">${bt("fecha", "Fechar")}</div></div>`); },
   rendaDe(id) { rsel = { c: id, i: "", f: "", e: "" }; fecha(); location.hash = "renda"; if (pg === "renda") draw(); },
   rendaPar(k) { const [c, i] = k.split("|"); rsel = { c, i, f: "", e: "" }; fecha(); location.hash = "renda"; if (pg === "renda") draw(); },
   async rendaSalva() { const c = cli(rsel.c), i = imv(rsel.i), f = cli(rsel.f), r = analisar(c, i, f, rsel.e === "" ? undefined : N(rsel.e)); await ins("analises_renda", { cliente_id: c.id, imovel_id: i.id, fiador_id: f?.id || null, resultado: r.resultado, detalhes: { itens: r.itens, resumo: r.resumo, regras: { ...CFG } } }); await carregar("analises_renda"); toast("Análise registrada no cadastro do cliente"); },
   async gerar() { const n = await q(sb.rpc("gerar_alugueis", { p_comp: st.comp })); await carregar("alugueis"); draw(); toast(n ? `${n} aluguel(is) gerado(s)` : "Nenhum aluguel novo: o mês já estava gerado"); },
   baixa(id) { fBaixa(D.alugueis.find(a => a.id === id)); },
-  alEd(id) { const a = D.alugueis.find(a => a.id === id); form("Editar aluguel", "al", `<input type="hidden" name="id" value="${a.id}">${avisoCob("aluguel_id", a.id)}${F("Vencimento", "vencimento", a.vencimento, "type=date required")}${F("Valor (R$)", "valor", a.valor, "type=number min=0 step=0.01 required")}${FS("Situação", "status", opt(["Aberto", "Pago", "Cancelado"], a.status))}${F("Pago em", "pago_em", a.pago_em, "type=date")}${F("Valor pago (R$)", "valor_pago", a.valor_pago, "type=number min=0 step=0.01")}${FS("Forma", "forma", opt(["Pix", "Boleto", "Transferência", "Dinheiro", "Cartão", "Caução"], a.forma, "—"))}${F("Repassado em", "repassado_em", a.repassado_em, "type=date")}<label class="w">Observações<textarea name="observacoes">${esc(a.observacoes || "")}</textarea></label>`); },
-  async repasse(id) { const a = D.alugueis.find(a => a.id === id); await upd("alugueis", id, { repassado_em: hoje(), valor_repasse: repasse(a) }); await carregar("alugueis"); draw(); toast(`Repasse de ${R(repasse(a))} registrado`); },
+  alEd(id) { const a = D.alugueis.find(a => a.id === id); form("Editar aluguel", "al", `<input type="hidden" name="id" value="${a.id}">${avisoCob("aluguel_id", a.id)}${F("Vencimento", "vencimento", a.vencimento, "type=date required")}${F("Valor (R$)", "valor", a.valor, "type=number min=0 step=0.01 required")}${FS("Situação", "status", opt(["Aberto", "Pago", "Cancelado"], a.status))}${F("Pago em", "pago_em", a.pago_em, "type=date")}${F("Valor pago (R$)", "valor_pago", a.valor_pago, "type=number min=0 step=0.01")}${FS("Forma", "forma", opt(["Pix", "Boleto", "Transferência", "Dinheiro", "Cartão", "Caução"], a.forma, "—"))}${a.repassado_em ? FC(`Repassado em ${dt(a.repassado_em)} (desmarque para desfazer)`, "rep", true) : ""}<label class="w">Observações<textarea name="observacoes">${esc(a.observacoes || "")}</textarea></label>`); },
   zap(id) { const a = D.alugueis.find(a => a.id === id), k = ctr(a.contrato_id), c = cli(k?.locatario_id), e = encargos(a), n = soDig(c?.whatsapp || c?.telefone); if (!n) return toast("O inquilino não tem WhatsApp no cadastro"); const m = `Olá, ${c.nome.split(" ")[0]}! O aluguel com vencimento em ${dt(a.vencimento)} está em aberto. Valor atualizado: ${R(e.total)}. Se já pagou, pode desconsiderar. ${CFG.nome}`; window.open(`https://wa.me/55${n.replace(/^55/, "")}?text=${encodeURIComponent(m)}`, "_blank", "noopener"); },
   prNova() { fPr({ status: "Aberta" }); }, prEd(id) { fPr(D.promissorias.find(p => p.id === id)); },
   prPaga(id) { fPrB(D.promissorias.find(p => p.id === id)); },
@@ -449,12 +458,12 @@ const A = {
 const nums = (o, ks) => { ks.forEach(k => { if (k in o) o[k] = o[k] === "" ? null : Number(o[k]); }); return o; };
 const nulos = o => { for (const k in o) if (o[k] === "") o[k] = null; return o; };
 const FM = {
-  async cli(o, fd) { o.papeis = fd.getAll("papeis"); o.aceita_whatsapp = !!o.aceita_whatsapp; o.renda_comprovada = !!o.renda_comprovada; nums(o, ["renda_mensal", "outras_rendas", "conjuge_renda"]); ["renda_mensal", "outras_rendas", "conjuge_renda"].forEach(k => o[k] ??= 0); const id = o.id; delete o.id; nulos(o);
+  async cli(o, fd) { const doLead = o.lead_id; delete o.lead_id; o.papeis = fd.getAll("papeis"); o.aceita_whatsapp = !!o.aceita_whatsapp; o.renda_comprovada = !!o.renda_comprovada; nums(o, ["renda_mensal", "outras_rendas", "conjuge_renda"]); ["renda_mensal", "outras_rendas", "conjuge_renda"].forEach(k => o[k] ??= 0); const id = o.id; delete o.id; nulos(o);
     if (o.cpf_cnpj) { if (!docOk(o.cpf_cnpj)) throw new Error("CPF ou CNPJ inválido. Confira os números"); o.cpf_cnpj = docF(o.cpf_cnpj); }
     if (o.conjuge_cpf && !docOk(o.conjuge_cpf)) throw new Error("CPF do cônjuge inválido");
     if (o.cpf_cnpj && D.clientes.some(c => c.id !== id && docN(c.cpf_cnpj) === docN(o.cpf_cnpj))) throw new Error("Já existe um cliente com esse CPF ou CNPJ");
-    id ? await upd("clientes", id, o) : await ins("clientes", o); await carregar("clientes"); fecha(); draw(); toast("Cliente salvo"); },
-  async im(o) { nums(o, ["valor", "condominio", "iptu_anual", "area", "area_construida", "quartos", "suites", "banheiros", "vagas"]); const id = o.id; delete o.id; nulos(o); o.valor ??= 0; o.endereco ??= ""; o.condominio ??= 0; o.iptu_anual ??= 0;
+    const nc = id ? await upd("clientes", id, o) : await ins("clientes", o); if (doLead) { await upd("leads", doLead, { cliente_id: nc.id }); await carregar("leads"); } await carregar("clientes"); fecha(); draw(); toast("Cliente salvo"); },
+  async im(o) { o.publicar = !!o.publicar; nums(o, ["valor", "condominio", "iptu_anual", "area", "area_construida", "quartos", "suites", "banheiros", "vagas"]); const id = o.id; delete o.id; nulos(o); o.valor ??= 0; o.endereco ??= ""; o.condominio ??= 0; o.iptu_anual ??= 0;
     if (o.status !== "Incompleto" && o.status !== "Inativo" && (!o.endereco || !o.valor)) throw new Error('Informe a rua e o valor, ou deixe o status como "Incompleto"');
     const pronto = o.status === "Incompleto" && !faltaImv(o).length; if (pronto) o.status = "Disponível"; id ? await upd("imoveis", id, o) : await ins("imoveis", o); await carregar("imoveis"); fecha(); draw(); toast(pronto ? "Cadastro completo: imóvel disponível" : "Imóvel salvo"); },
   async imimp(o) {
@@ -479,14 +488,16 @@ const FM = {
       if (antes?.tipo === "Locação" && antes.status === "Ativo" && (o.status !== "Ativo" || o.tipo !== "Locação" || o.imovel_id !== antes.imovel_id) && !locado(antes.imovel_id)) { await st1(antes.imovel_id, "Alugado", "Disponível"); msg += ". Imóvel disponível de novo"; }
     }
     if (antes?.status === "Ativo" && o.status === "Encerrado") { const n = D.alugueis.filter(a => a.contrato_id === id && a.status === "Aberto").length; if (n) msg += `. Atenção: ${n} aluguel(is) ainda em aberto`; }
-    await recarregar("contratos", "imoveis"); fecha(); draw(); toast(msg); },
+    await recarregar("contratos", "imoveis", "leads"); fecha(); draw(); toast(msg); },
   async reaj(o) { const v = await q(sb.rpc("aplicar_reajuste", { p_contrato: o.id, p_pct: Number(o.pct), p_data: o.data })); await recarregar("contratos", "reajustes", "alugueis"); fecha(); draw(); const n = D.alugueis.filter(a => a.contrato_id === o.id && a.status === "Aberto" && a.vencimento >= o.data && cobAtiva("aluguel_id", a.id)).length; toast((o.data > hoje() ? `Agendado: ${R(v)} a partir de ${dt(o.data)}` : "Novo aluguel: " + R(v)) + (n ? `. ${n} aluguel(is) com boleto ativo não mudou` : "")); },
   async baixa(o) { await soltar("aluguel_id", o.id); await upd("alugueis", o.id, { status: "Pago", pago_em: o.pago_em, valor_pago: Number(o.valor_pago), forma: o.forma, observacoes: o.observacoes || null }); await carregar("alugueis"); fecha(); draw(); toast("Baixa registrada"); },
   async al(o) { const id = o.id, a = D.alugueis.find(x => x.id === id); delete o.id; nums(o, ["valor", "valor_pago"]); nulos(o);
-    if (o.status === "Pago") { o.pago_em ??= hoje(); o.valor_pago ??= o.valor; } else o.pago_em = o.valor_pago = o.forma = o.repassado_em = null;
-    o.valor_repasse = !o.repassado_em ? null : a.repassado_em && a.valor_repasse != null && N(a.valor_pago) === o.valor_pago ? a.valor_repasse : repasse({ ...a, ...o, repassado_em: null });
+    if (o.status === "Pago") { o.pago_em ??= hoje(); o.valor_pago ??= o.valor; } else o.pago_em = o.valor_pago = o.forma = null;
+    const manter = a.repassado_em && o.rep && o.status === "Pago"; delete o.rep;
+    if (manter && o.valor_pago !== N(a.valor_pago ?? a.valor)) throw new Error("O repasse já foi feito com outro valor. Desmarque o repasse antes de mudar");
+    if (!manter) o.repassado_em = o.valor_repasse = null;
     if (o.status !== a.status || o.valor !== N(a.valor) || o.vencimento !== a.vencimento) await soltar("aluguel_id", id);
-    await upd("alugueis", id, o); await carregar("alugueis"); fecha(); draw(); toast("Aluguel salvo"); },
+    await upd("alugueis", id, o); await recarregar("alugueis", "despesas"); fecha(); draw(); toast("Aluguel salvo"); },
   async prb(o) { await soltar("promissoria_id", o.id); await upd("promissorias", o.id, { status: "Paga", pago_em: o.pago_em }); await carregar("promissorias"); fecha(); draw(); toast("Promissória paga"); },
   async pr(o) { nums(o, ["valor", "numero", "total", "gerar"]); const id = o.id, n = o.gerar || 1; delete o.id; delete o.gerar; nulos(o); o.devedor_id = D.clientes.find(c => nrm(c.nome) === nrm(o.devedor))?.id || null; o.credor_id = D.clientes.find(c => nrm(c.nome) === nrm(o.credor))?.id || null; if (o.status === "Paga") o.pago_em ??= hoje(); else o.pago_em = null;
     if (n > 1) {
@@ -526,7 +537,7 @@ addEventListener("hashchange", () => { clearTimeout(tb); aberto = null; st.busca
 
 // ---------- entrada ----------
 function limpar() { // nada da sessão anterior fica na memória nem na tela
-  EU = null; CFG = {}; T.forEach(t => D[t] = []); st = st0(); rsel = { c: "", i: "", f: "", e: "" }; RELDATA = null; aberto = null; clearTimeout(tb); fecha(); $("#dg").innerHTML = ""; $("#to").textContent = ""; history.replaceState(null, "", location.pathname);
+  EU = null; CFG = {}; [...T, "conversas"].forEach(t => D[t] = []); FOLHA = null; IMP = null; VST = null; CIT = []; MS = []; cvSel = ""; stW = null; prev = null; NP = null; APS = []; nCarr = false; sim = { im: "", v: "", e: "", a: "", j: "" }; st = st0(); rsel = { c: "", i: "", f: "", e: "" }; RELDATA = null; aberto = null; clearTimeout(tb); fecha(); $("#dg").innerHTML = ""; $("#to").textContent = ""; history.replaceState(null, "", location.pathname);
 }
 function telaLogin(msg = "") {
   $("#raiz").innerHTML = `<div class="lg"><img src="logo.png" alt="JM Imóveis"><form data-f="login"><h1 style="font-size:24px">Entrar no sistema</h1>${msg ? `<p class="bad">${esc(msg)}</p>` : ""}<label class="mut">E-mail<input name="email" type="email" required autocomplete="username"></label><label class="mut">Senha<input name="senha" type="password" required autocomplete="current-password"></label><button class="bt p">Entrar</button><button type="button" class="bt" data-a="esqueci">Esqueci a senha</button></form></div>`;
@@ -542,9 +553,7 @@ async function inicio() {
     if (!p || !p.ativo) { await sb.auth.signOut(); return telaLogin("Seu acesso ainda não foi liberado. Fale com o administrador."); }
     EU = p; $("#raiz").innerHTML = `<p class="vazio">Carregando dados…</p>`;
     if (pode("contratos") || pode("financeiro")) await sb.rpc("efetivar_reajustes");
-    await recarregar(); if (EU) draw();
+    await Promise.all([recarregar(), carregarConv()]); if (EU) draw();
   } catch (e) { err(e); telaLogin("Não foi possível conectar. Tente de novo."); }
 }
 sb.auth.onAuthStateChange(ev => { if (ev === "SIGNED_OUT" && EU) { limpar(); telaLogin("Sua sessão terminou. Entre de novo."); } if (ev === "PASSWORD_RECOVERY") setTimeout(() => A.senha(), 300); });
-inicio();
-}
