@@ -67,7 +67,8 @@ async function soltar(campo, id) { await carregar("cobrancas"); const c = cobAti
 const avisoCob = (campo, id) => cobAtiva(campo, id) ? `<p class="w bad">Há um boleto ou Pix ativo. Ao salvar uma baixa, novo valor ou novo vencimento, ele será cancelado no banco.</p>` : "";
 const agendado = id => D.reajustes.find(r => r.contrato_id === id && r.aplicado === false);
 const nomeCli = id => cli(id)?.nome || "";
-const endImv = i => i ? [i.endereco, i.numero].filter(Boolean).join(", ") + (i.complemento ? " - " + i.complemento : "") + (i.bairro ? ", " + i.bairro : "") : "";
+const endImv = i => i ? [[[i.endereco, i.numero].filter(Boolean).join(", "), i.complemento].filter(Boolean).join(" - "), i.bairro].filter(Boolean).join(", ") : "";
+const faltaImv = i => [!i.endereco && "endereço", !i.proprietario_id && "proprietário", !N(i.valor) && "valor"].filter(Boolean);
 const imvCurto = i => i ? `${i.codigo} · ${endImv(i)}` : "";
 
 // ---------- regras financeiras ----------
@@ -199,19 +200,24 @@ function verCli(id) {
 
 // imóveis
 const TIPOS = ["Casa", "Apartamento", "Sobrado", "Salão comercial", "Barracão", "Terreno", "Chácara", "Kitnet", "Sala comercial"];
+const STIM = ["Incompleto", "Disponível", "Reservado", "Alugado", "Vendido", "Inativo"];
 V.imoveis = () => {
-  const b = nrm(st.busca), L = D.imoveis.filter(i => (!b || nrm([i.codigo, i.endereco, i.bairro, nomeCli(i.proprietario_id)].join(" ")).includes(b)) && (!st.papel || i.status === st.papel)).sort((a, b) => a.codigo.localeCompare(b.codigo, undefined, { numeric: true }));
-  return topo("Imóveis", bt("imNovo", "Novo imóvel", "", "p")) + `<div class="fil"><input class="w" id="busca" type="search" placeholder="Buscar por código, rua, bairro ou proprietário" value="${esc(st.busca)}"><select id="papel">${opt(["Disponível", "Reservado", "Alugado", "Vendido", "Inativo"], st.papel, "Todos os status")}</select></div>
-  <section class="pn">${tbl(["Código", "Imóvel", "Proprietário", "Finalidade", "Valor$", "Status", ""], L.map(i => [`<b>${esc(i.codigo)}</b>`, esc(i.tipo) + "<br>" + `<span class="mut">${esc(endImv(i))}</span>`, esc(nomeCli(i.proprietario_id)), i.finalidade, R(i.valor), tag(i.status, i.status === "Disponível" ? "ok" : ""), `<div class="row">${bt("imEd", "Editar", i.id, "s")}${i.status === "Disponível" ? bt("rendaIm", "Compatíveis", i.id, "s") : ""}</div>`]), null, 300)}</section>`;
+  const b = nrm(st.busca), porData = D.imoveis.some(i => i.anunciado_em) && st.ordem !== "codigo", inc = D.imoveis.filter(i => i.status === "Incompleto").length;
+  const L = D.imoveis.filter(i => (!b || nrm([i.codigo, i.tipo, i.endereco, i.bairro, i.cidade, i.titulo, nomeCli(i.proprietario_id)].join(" ")).includes(b)) && (!st.papel || i.status === st.papel)).sort((a, b) => porData && (a.anunciado_em || "") !== (b.anunciado_em || "") ? ((a.anunciado_em || "") < (b.anunciado_em || "") ? 1 : -1) : a.codigo.localeCompare(b.codigo, undefined, { numeric: true }));
+  const T1 = L => tbl([...(porData ? ["Anúncio"] : []), "Código", "Imóvel", "Proprietário", "Finalidade", "Valor$", "Status", ""], L.map(i => [...(porData ? [dt(i.anunciado_em)] : []), `<b>${esc(i.codigo)}</b>`, esc(i.tipo) + (i.quartos ? ` · ${i.quartos} dorm.` : "") + (i.area_construida || i.area ? ` · ${String(i.area_construida || i.area).replace(".", ",")} m²` : "") + "<br>" + `<span class="mut">${esc(endImv(i))}${i.cidade && i.cidade !== "Campinas" ? " · " + esc(i.cidade) : ""}</span>`, esc(nomeCli(i.proprietario_id)), i.finalidade, N(i.valor) ? R(i.valor) : "—", tag(i.status, i.status === "Disponível" ? "ok" : i.status === "Incompleto" ? "warn" : "") + (i.status === "Incompleto" ? `<br><span class="mut">Falta: ${faltaImv(i).join(", ") || "confirmar"}</span>` : ""), `<div class="row">${bt("imEd", i.status === "Incompleto" ? "Completar" : "Editar", i.id, "s")}${["Disponível", "Incompleto"].includes(i.status) && N(i.valor) ? bt("rendaIm", "Compatíveis", i.id, "s") : ""}${/^https:\/\//.test(i.origem_url || "") ? `<a class="bt s" href="${esc(i.origem_url)}" target="_blank" rel="noopener">Ver post</a>` : ""}</div>`]), null, 300);
+  const G = {}; if (porData) L.forEach(i => (G[i.anunciado_em ? i.anunciado_em.slice(0, 7) : ""] ??= []).push(i));
+  return topo("Imóveis", (EU.perfil === "admin" ? bt("imImp", "Importar lista") : "") + bt("imNovo", "Novo imóvel", "", "p")) + `<div class="fil"><input class="w" id="busca" type="search" placeholder="Buscar por código, rua, bairro ou proprietário" value="${esc(st.busca)}"><select id="papel">${opt(STIM, st.papel, "Todos os status")}</select>${D.imoveis.some(i => i.anunciado_em) ? `<select id="ordem" aria-label="Ordem">${opt([["", "Por data do anúncio"], ["codigo", "Por código"]], st.ordem)}</select>` : ""}</div>
+  ${inc ? `<p class="mut" style="margin-bottom:12px">${inc} imóvel(is) incompleto(s). Confirme se ainda está disponível e preencha o que falta: ao salvar completo, ele passa a "Disponível".</p>` : ""}
+  ${porData && L.length ? Object.entries(G).map(([m, X]) => `<section class="pn"><h2>${m ? "Anunciados em " + mesNome(m + "-01") : "Sem data de anúncio"} (${X.length})</h2>${T1(X)}</section>`).join("") : `<section class="pn">${T1(L)}</section>`}`;
 };
 const props = s => opt(D.clientes.filter(c => c.papeis.includes("Proprietário") || c.id === s).sort((a, b) => a.nome.localeCompare(b.nome)).map(c => [c.id, c.nome]), s, "Escolha o proprietário");
 const fIm = (i = {}) => form(i.id ? "Editar " + esc(i.codigo) : "Novo imóvel", "im", `<input type="hidden" name="id" value="${esc(i.id || "")}">
   ${FS("Proprietário", "proprietario_id", props(i.proprietario_id), "w2")}${FS("Tipo", "tipo", opt(TIPOS, i.tipo))}${FS("Finalidade", "finalidade", opt(["Locação", "Venda"], i.finalidade))}
-  ${F("Rua / Av.", "endereco", i.endereco, "required", "w2")}${F("Número", "numero", i.numero)}${F("Complemento", "complemento", i.complemento, "placeholder='Ex.: fundos, parte de cima'")}
-  ${F("Bairro", "bairro", i.bairro)}${F("Cidade", "cidade", i.cidade ?? "Campinas")}${F("CEP", "cep", i.cep)}${FS("Status", "status", opt(["Disponível", "Reservado", "Alugado", "Vendido", "Inativo"], i.status))}
-  ${F("Valor (R$)", "valor", i.valor, "type=number min=0 step=0.01 required")}${F("Condomínio (R$)", "condominio", i.condominio, "type=number min=0 step=0.01")}${F("IPTU por ano (R$)", "iptu_anual", i.iptu_anual, "type=number min=0 step=0.01")}${FS("Corretor", "corretor_id", opt(D.profiles.filter(u => u.ativo).map(u => [u.id, u.nome]), i.corretor_id ?? (EU.perfil === "corretor" ? EU.id : ""), "Nenhum"))}
-  ${F("Área (m²)", "area", i.area, "type=number min=0")}${F("Quartos", "quartos", i.quartos, "type=number min=0")}${F("Banheiros", "banheiros", i.banheiros, "type=number min=0")}${F("Vagas", "vagas", i.vagas, "type=number min=0")}
-  ${F("Título do anúncio", "titulo", i.titulo, "", "w")}<label class="w">Descrição<textarea name="descricao">${esc(i.descricao || "")}</textarea></label>`);
+  ${i.origem_url || i.observacoes ? `<p class="w" style="white-space:pre-wrap">${i.anunciado_em ? `Anunciado em ${dt(i.anunciado_em)}. ` : ""}${/^https:\/\//.test(i.origem_url || "") ? `<a href="${esc(i.origem_url)}" target="_blank" rel="noopener">Ver o post original</a>` : ""}</p>` : ""}${F("Rua / Av.", "endereco", i.endereco, "", "w2")}${F("Número", "numero", i.numero)}${F("Complemento", "complemento", i.complemento, "placeholder='Ex.: fundos, parte de cima'")}
+  ${F("Bairro", "bairro", i.bairro)}${F("Cidade", "cidade", i.cidade ?? "Campinas")}${F("CEP", "cep", i.cep)}${FS("Status", "status", opt(STIM, i.status || "Disponível"))}
+  ${F("Valor (R$)", "valor", N(i.valor) ? i.valor : "", "type=number min=0 step=0.01")}${F("Condomínio (R$)", "condominio", i.condominio, "type=number min=0 step=0.01")}${F("IPTU por ano (R$)", "iptu_anual", i.iptu_anual, "type=number min=0 step=0.01")}${FS("Corretor", "corretor_id", opt(D.profiles.filter(u => u.ativo).map(u => [u.id, u.nome]), i.corretor_id ?? (EU.perfil === "corretor" ? EU.id : ""), "Nenhum"))}
+  ${F("Área do terreno (m²)", "area", i.area, "type=number min=0 step=0.01")}${F("Área construída (m²)", "area_construida", i.area_construida, "type=number min=0 step=0.01")}${F("Quartos", "quartos", i.quartos, "type=number min=0")}${F("Suítes", "suites", i.suites, "type=number min=0")}${F("Banheiros", "banheiros", i.banheiros, "type=number min=0")}${F("Vagas", "vagas", i.vagas, "type=number min=0")}
+  ${F("Título do anúncio", "titulo", i.titulo, "", "w")}<label class="w">Descrição<textarea name="descricao">${esc(i.descricao || "")}</textarea></label><label class="w">Observações internas<textarea name="observacoes">${esc(i.observacoes || "")}</textarea></label>`);
 
 // contratos
 V.contratos = () => {
@@ -394,7 +400,8 @@ const A = {
   async sair() { limpar(); telaLogin(); await sb.auth.signOut(); },
   senha() { form("Trocar senha", "senha", F("Nova senha", "s1", "", "type=password minlength=8 required autocomplete=new-password", "w2") + F("Repita a senha", "s2", "", "type=password minlength=8 required autocomplete=new-password", "w2")); },
   cliNovo() { fCli({ papeis: [] }); }, cliEd(id) { fCli(cli(id)); }, cliVer(id) { verCli(id); },
-  imNovo() { fIm({}); }, imEd(id) { fIm(imv(id)); }, rendaIm(id) { compativeis(id); },
+  imNovo() { fIm({}); },
+  imImp() { form("Importar imóveis", "imimp", `<p class="w mut">Escolha o arquivo .json preparado pela Criar Araújo. Os imóveis entram como "Incompleto". Os que já foram importados não se repetem.</p><label class="w">Arquivo<input type="file" name="arq" id="f-arq" accept=".json" required></label>`, "Importar"); }, imEd(id) { fIm(imv(id)); }, rendaIm(id) { compativeis(id); },
   ctNovo() { fCt({}); }, ctEd(id) { fCt(ctr(id)); }, reaj(id) { fReaj(id); },
   ctHist(id) { const k = ctr(id), R1 = D.reajustes.filter(r => r.contrato_id === id), Al = D.alugueis.filter(a => a.contrato_id === id).sort((a, b) => a.competencia < b.competencia ? 1 : -1); dlg(`<div class="in"><h2>${esc(nomeCli(k.locatario_id) || nomeCli(k.proprietario_id))} · ${k.tipo}</h2><p class="mut">${esc(imvCurto(imv(k.imovel_id)))}</p><h3 style="margin-top:14px">Reajustes</h3>${tbl(["Data", "Índice", "%$", "De$", "Para$"], R1.map(r => [dt(r.data) + (r.aplicado === false ? " " + tag("Agendado", "ok") : ""), esc(r.indice), pc(r.percentual), R(r.valor_anterior), R(r.valor_novo)]))}<h3 style="margin-top:14px">Aluguéis</h3>${tbl(["Competência", "Vencimento", "Valor$", "Situação"], Al.map(a => [mesNome(a.competencia), dt(a.vencimento), R(a.valor_pago ?? a.valor), tag(a.status, a.status === "Pago" ? "ok" : a.vencimento < hoje() && a.status === "Aberto" ? "bad" : "")]))}<div class="row" style="margin-top:14px">${bt("fecha", "Fechar")}</div></div>`); },
   rendaDe(id) { rsel = { c: id, i: "", f: "", e: "" }; fecha(); location.hash = "renda"; if (pg === "renda") draw(); },
@@ -427,7 +434,17 @@ const FM = {
     if (o.conjuge_cpf && !docOk(o.conjuge_cpf)) throw new Error("CPF do cônjuge inválido");
     if (o.cpf_cnpj && D.clientes.some(c => c.id !== id && docN(c.cpf_cnpj) === docN(o.cpf_cnpj))) throw new Error("Já existe um cliente com esse CPF ou CNPJ");
     id ? await upd("clientes", id, o) : await ins("clientes", o); await carregar("clientes"); fecha(); draw(); toast("Cliente salvo"); },
-  async im(o) { nums(o, ["valor", "condominio", "iptu_anual", "area", "quartos", "banheiros", "vagas"]); const id = o.id; delete o.id; nulos(o); o.valor ??= 0; id ? await upd("imoveis", id, o) : await ins("imoveis", o); await carregar("imoveis"); fecha(); draw(); toast("Imóvel salvo"); },
+  async im(o) { nums(o, ["valor", "condominio", "iptu_anual", "area", "area_construida", "quartos", "suites", "banheiros", "vagas"]); const id = o.id; delete o.id; nulos(o); o.valor ??= 0; o.endereco ??= ""; o.condominio ??= 0; o.iptu_anual ??= 0;
+    if (o.status !== "Incompleto" && o.status !== "Inativo" && (!o.endereco || !o.valor)) throw new Error('Informe a rua e o valor, ou deixe o status como "Incompleto"');
+    const pronto = o.status === "Incompleto" && !faltaImv(o).length; if (pronto) o.status = "Disponível"; id ? await upd("imoveis", id, o) : await ins("imoveis", o); await carregar("imoveis"); fecha(); draw(); toast(pronto ? "Cadastro completo: imóvel disponível" : "Imóvel salvo"); },
+  async imimp(o) {
+    const COL = ["origem_url", "anunciado_em", "finalidade", "tipo", "endereco", "numero", "complemento", "bairro", "cidade", "cep", "area", "area_construida", "quartos", "suites", "banheiros", "vagas", "valor", "condominio", "iptu_anual", "titulo", "descricao", "observacoes"];
+    let L; try { L = JSON.parse(await o.arq.text()); } catch { throw new Error("Não consegui ler o arquivo"); }
+    if (!Array.isArray(L) || !L.length || L.length > 2000) throw new Error("O arquivo não tem uma lista de imóveis");
+    await carregar("imoveis"); const ja = new Set(D.imoveis.map(i => i.origem_url).filter(Boolean));
+    const N1 = L.filter(x => !x.origem_url || !ja.has(x.origem_url)).map(x => ({ ...Object.fromEntries(COL.map(c => [c, x[c] ?? null])), endereco: x.endereco || "", cidade: x.cidade || "Campinas", valor: x.valor || 0, condominio: x.condominio || 0, iptu_anual: x.iptu_anual || 0, status: "Incompleto" }));
+    if (N1.length) await q(sb.from("imoveis").insert(N1));
+    await carregar("imoveis"); fecha(); draw(); toast(`${N1.length} imóvel(is) importado(s)` + (L.length > N1.length ? `, ${L.length - N1.length} já existia(m)` : "")); },
   async ct(o) { nums(o, ["valor", "prazo_meses", "dia_vencimento", "taxa_adm_pct", "taxa_adm_valor"]); const id = o.id, antes = id ? ctr(id) : null; delete o.id; nulos(o);
     if (!o.imovel_id) throw new Error("Escolha o imóvel"); if (o.tipo !== "Administração" && !o.locatario_id) throw new Error("Escolha o inquilino ou comprador");
     const locado = im => D.contratos.some(k => k.id !== id && k.imovel_id === im && k.tipo === "Locação" && k.status === "Ativo");
@@ -477,6 +494,7 @@ document.addEventListener("input", e => {
 document.addEventListener("change", e => {
   const t = e.target;
   if (t.id === "papel") { st.papel = t.value; draw(); }
+  if (t.id === "ordem") { st.ordem = t.value; draw(); }
   if (t.id === "comp" && t.value) { st.comp = t.value + "-01"; st.relDe = st.comp; st.relAte = addD(addM(st.comp, 1), -1); draw(); }
   if (t.id === "relDe" || t.id === "relAte") { st[t.id] = t.value; draw(); }
   if (t.id === "f-rc") { rsel.c = t.value; draw(); } if (t.id === "f-ri") { rsel.i = t.value; rsel.e = ""; draw(); } if (t.id === "f-rf") { rsel.f = t.value; draw(); } if (t.id === "f-re") { draw(); }
