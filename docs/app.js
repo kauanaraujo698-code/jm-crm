@@ -138,10 +138,15 @@ const st0 = () => ({ busca: "", papel: "", comp: mes1(), relDe: mes1(), relAte: 
 let pg = "painel", st = st0();
 const pagOk = p => p === "folha" || MENU.some(g => g[2].some(x => x[0] === p && (!x[2] || pode(x[2]))));
 
-const nav = () => { const ni = inadimplentes().length; return MENU.map(g => { const it = g[2].filter(x => !x[2] || pode(x[2])); if (!it.length) return ""; const on = it.some(x => x[0] === pg), op = aberto === null ? on : aberto === g[0], bd = g[0] === "Financeiro" && ni && !op ? `<b>${ni}</b>` : ""; return `<button type="button" class="gp ${on ? "on" : ""}" data-a="grupo" data-i="${g[0]}" aria-expanded="${op}">${ico(g[1])}${g[0]}${bd}${ico("seta")}</button>${op ? `<div class="sub">${it.map(x => `<a href="#${x[0]}" class="${x[0] === pg ? "on" : ""}"${x[0] === pg ? ' aria-current="page"' : ""}>${x[1]}${x[0] === "inadimplentes" && ni ? `<b>${ni}</b>` : ""}</a>`).join("")}</div>` : ""}`; }).join(""); };
+// menu recolhido: no computador fica guardado; no celular começa recolhido a cada tela
+const cel = () => matchMedia("(max-width:900px)").matches;
+let menuMin = false, menuCel = true; try { menuMin = localStorage.getItem("jm-menu") === "1"; } catch {}
+const recolhido = () => cel() ? menuCel : menuMin;
+function poeMenu(v) { if (cel()) menuCel = v; else { menuMin = v; try { localStorage.setItem("jm-menu", v ? "1" : "0"); } catch {} } const a = $("#app"), b = a?.querySelector(".mn"); if (!a) return; a.classList.toggle("min", v); b.setAttribute("aria-expanded", !v); b.title = v ? "Abrir menu" : "Recolher menu"; b.setAttribute("aria-label", b.title); }
+const nav = () => { const ni = inadimplentes().length; return MENU.map(g => { const it = g[2].filter(x => !x[2] || pode(x[2])); if (!it.length) return ""; const on = it.some(x => x[0] === pg), op = aberto === null ? on : aberto === g[0], bd = g[0] === "Financeiro" && ni && !op ? `<b>${ni}</b>` : ""; return `<button type="button" class="gp ${on ? "on" : ""}" data-a="grupo" data-i="${g[0]}" aria-expanded="${op}" title="${g[0]}">${ico(g[1])}<span>${g[0]}</span>${bd}${ico("seta")}</button>${op ? `<div class="sub">${it.map(x => `<a href="#${x[0]}" class="${x[0] === pg ? "on" : ""}"${x[0] === pg ? ' aria-current="page"' : ""}>${x[1]}${x[0] === "inadimplentes" && ni ? `<b>${ni}</b>` : ""}</a>`).join("")}</div>` : ""}`; }).join(""); };
 function moldura() {
-  $("#raiz").innerHTML = `<div id="app"><aside><img src="logo-claro.png" alt="JM Imóveis"><button type="button" class="gp" data-a="buscaG">${ico("busca")}Buscar em tudo</button><nav>${nav()}</nav>
-  <div class="eu"><b>${esc(EU.nome)}</b><br>${esc({ admin: "Administrador", corretor: "Corretor", financeiro: "Financeiro" }[EU.perfil])}<br><button data-a="senha">Trocar senha</button><button data-a="sair">Sair</button></div></aside><main id="v"></main></div>`;
+  $("#raiz").innerHTML = `<div id="app"><aside><button type="button" class="mn" data-a="menuMin"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button><img src="logo-claro.png" alt="JM Imóveis"><button type="button" class="gp" data-a="buscaG" title="Buscar em tudo">${ico("busca")}<span>Buscar em tudo</span></button><nav>${nav()}</nav>
+  <div class="eu"><b>${esc(EU.nome)}</b><br>${esc({ admin: "Administrador", corretor: "Corretor", financeiro: "Financeiro" }[EU.perfil])}<br><button data-a="senha">Trocar senha</button><button data-a="sair">Sair</button></div></aside><main id="v"></main></div>`; poeMenu(recolhido());
 }
 const moldura2 = () => { $("#app nav").innerHTML = nav(); };
 function draw() {
@@ -182,7 +187,7 @@ V.clientes = () => {
 const F = (l, n, v, x = "", c = "") => `<label class="${c}">${l}<input name="${n}" id="f-${n}" value="${esc(v ?? "")}" ${x}></label>`;
 const FS = (l, n, o, c = "") => `<label class="${c}">${l}<select name="${n}" id="f-${n}">${o}</select></label>`;
 const FC = (l, n, v) => `<label class="ck"><input type="checkbox" name="${n}" value="1" ${v ? "checked" : ""}>${l}</label>`;
-const dlg = h => { const g = $("#dg"); g.innerHTML = h; if (!g.open) g.showModal(); g.scrollTop = 0; };
+const dlg = h => { const g = $("#dg"); g.innerHTML = `<button type="button" class="fx" data-a="fecha" aria-label="Fechar janela" title="Fechar">&times;</button>` + h; if (!g.open) g.showModal(); g.scrollTop = 0; };
 const fecha = () => $("#dg").open && $("#dg").close();
 const form = (t, id, corpo, ok = "Salvar", extra = "") => dlg(`<form data-f="${id}"><div class="row sp" style="margin-bottom:14px"><h2 style="margin:0">${t}</h2>${extra}</div><div class="fm">${corpo}</div><div class="row" style="margin-top:18px"><button class="bt p">${ok}</button>${bt("fecha", "Cancelar")}</div></form>`);
 const fCli = (c = {}) => form(c.id ? "Editar cliente" : "Novo cliente", "cli", `<input type="hidden" name="lead_id" value="${esc(c.lead_id || "")}"><input type="hidden" name="id" value="${esc(c.id || "")}">
@@ -423,7 +428,7 @@ const fUs = (u = {}) => form(u.id ? "Editar usuário" : "Novo usuário", "us", `
 // ---------- ações ----------
 const fn = async (nome, body) => { const { data, error } = await sb.functions.invoke(nome, { body }); if (error) { let m = error.message; try { m = (await error.context.json()).erro || m; } catch {} throw new Error(m); } if (data?.erro) throw new Error(data.erro); return data; };
 const A = {
-  grupo(k) { const g = MENU.find(x => x[0] === k), it = g[2].filter(x => !x[2] || pode(x[2])), on = it.some(x => x[0] === pg), op = aberto === null ? on : aberto === k; if (!on && !op) { aberto = k; location.hash = it[0][0]; return; } aberto = op ? "" : k; moldura2(); },
+  menuMin() { poeMenu(!recolhido()); }, grupo(k) { if (recolhido()) poeMenu(false); const g = MENU.find(x => x[0] === k), it = g[2].filter(x => !x[2] || pode(x[2])), on = it.some(x => x[0] === pg), op = aberto === null ? on : aberto === k; if (!on && !op) { aberto = k; if (cel()) return moldura2(); location.hash = it[0][0]; return; } aberto = op ? "" : k; moldura2(); },
   fecha, go(k) { if (k.startsWith("rel-")) { st.rel = k.slice(4); location.hash = "relatorios"; if (pg === "relatorios") draw(); } else location.hash = k; },
   async sair() { limpar(); telaLogin(); await sb.auth.signOut(); },
   senha() { form("Trocar senha", "senha", F("Nova senha", "s1", "", "type=password minlength=8 required autocomplete=new-password", "w2") + F("Repita a senha", "s2", "", "type=password minlength=8 required autocomplete=new-password", "w2")); },
@@ -533,11 +538,11 @@ document.addEventListener("change", e => {
   if (t.id === "f-perfil" && t.form?.dataset.f === "us") document.querySelectorAll("#dg [name=permissoes]").forEach(c => c.checked = PADRAO[t.value].includes(c.value));
   if (t.id === "f-imovel_id" && t.form?.dataset.f === "ct") { const i = imv(t.value), p = $("#f-proprietario_id"), v = $("#f-valor"); if (i && p && !p.value) p.value = i.proprietario_id || ""; if (i && v && !v.value) v.value = i.valor; }
 });
-addEventListener("hashchange", () => { clearTimeout(tb); aberto = null; st.busca = ""; st.papel = ""; fecha(); if (EU) { draw(); scrollTo(0, 0); } });
+addEventListener("hashchange", () => { menuCel = true; clearTimeout(tb); aberto = null; st.busca = ""; st.papel = ""; fecha(); if (EU) { draw(); scrollTo(0, 0); } });
 
 // ---------- entrada ----------
 function limpar() { // nada da sessão anterior fica na memória nem na tela
-  EU = null; CFG = {}; [...T, "conversas"].forEach(t => D[t] = []); FOLHA = null; IMP = null; VST = null; CIT = []; MS = []; cvSel = ""; stW = null; prev = null; NP = null; APS = []; nCarr = false; sim = { im: "", v: "", e: "", a: "", j: "" }; st = st0(); rsel = { c: "", i: "", f: "", e: "" }; RELDATA = null; aberto = null; clearTimeout(tb); fecha(); $("#dg").innerHTML = ""; $("#to").textContent = ""; history.replaceState(null, "", location.pathname);
+  EU = null; CFG = {}; [...T, "conversas"].forEach(t => D[t] = []); FOLHA = null; IMP = null; VST = null; CIT = []; MS = []; TS = []; cvSel = ""; stW = null; prev = null; NP = null; APS = []; nCarr = false; sim = { im: "", v: "", e: "", a: "", j: "" }; st = st0(); rsel = { c: "", i: "", f: "", e: "" }; RELDATA = null; aberto = null; clearTimeout(tb); fecha(); $("#dg").innerHTML = ""; $("#to").textContent = ""; history.replaceState(null, "", location.pathname);
 }
 function telaLogin(msg = "") {
   $("#raiz").innerHTML = `<div class="lg"><img src="logo.png" alt="JM Imóveis"><form data-f="login"><h1 style="font-size:24px">Entrar no sistema</h1>${msg ? `<p class="bad">${esc(msg)}</p>` : ""}<label class="mut">E-mail<input name="email" type="email" required autocomplete="username"></label><label class="mut">Senha<input name="senha" type="password" required autocomplete="current-password"></label><button class="bt p">Entrar</button><button type="button" class="bt" data-a="esqueci">Esqueci a senha</button></form></div>`;

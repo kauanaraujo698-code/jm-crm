@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: jm-whatsapp
+    runtime: node
+    plan: free
+    region: virginia
+    rootDir: servidor-whatsapp
+    buildCommand: npm ci --omit=dev
+    startCommand: node --max-old-space-size=400 server.js
+    healthCheckPath: /saude
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: FUNCAO_URL
+        value: https://ekidiclzuibjdmqgxxcx.supabase.co/functions/v1/whatsapp
+      - key: TOKEN
+        sync: false

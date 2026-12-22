@@ -1,0 +1,1 @@
+{ "name": "jm-whatsapp", "private": true, "type": "module", "engines": { "node": ">=20" }, "scripts": { "start": "node server.js" }, "dependencies": { "baileys": "7.2.4", "pino": "9.6.0", "qrcode": "1.5.4" } }

@@ -28,9 +28,6 @@ Sirva a pasta `docs/` em qualquer hospedagem estática (GitHub Pages, Netlify, V
 As chaves são criadas sozinhas pela função `notificar`. Cada pessoa liga em Configurações > Notificações no celular.
 
 ## WhatsApp por QR code
-Precisa de um servidor próprio com a Evolution API v2 ligado 24h. Em Edge Functions > Secrets, cadastre:
-- `EVOLUTION_URL`: endereço https do servidor
-- `EVOLUTION_KEY`: chave global do servidor
-- `GEMINI_API_KEY`: chave da IA (e, se quiser, `GEMINI_MODELO`)
+O servidor fica em `servidor-whatsapp/` e sobe no Render pelo `render.yaml` (New > Blueprint). Ele pede uma única chave, `TOKEN`: no SQL Editor do Supabase rode `select valor from segredos_internos where nome='whats'` e cole o resultado direto no Render. Ao ligar, ele se apresenta sozinho ao sistema; a sessão do aparelho fica na tabela `whats_sessao`.
 
-Depois, gere o QR code em Configurações > Conexão do WhatsApp. Não é a conexão oficial da Meta: há risco de bloqueio do número, mesmo com as travas.
+Em Edge Functions > Secrets, cadastre `GEMINI_API_KEY` (e, se quiser, `GEMINI_MODELO`). Depois, gere o QR code em Configurações > Conexão do WhatsApp. As conversas antigas individuais entram ao ler o QR code, sem acionar automações. Não é a conexão oficial da Meta: há risco de bloqueio do número, mesmo com as travas.
