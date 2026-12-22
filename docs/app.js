@@ -92,20 +92,23 @@ const corRes = s => s === "Aprovado" ? "ok" : s === "Atenção" ? "warn" : "bad"
 
 // ---------- navegação ----------
 const MENU = [
-  ["Início", [["painel", "Painel", null]]],
-  ["Cadastros", [["clientes", "Clientes", "clientes"], ["imoveis", "Imóveis", "imoveis"], ["contratos", "Contratos", "contratos"], ["renda", "Compatibilidade de renda", "clientes"]]],
-  ["Financeiro", [["alugueis", "Aluguéis do mês", "financeiro"], ["inadimplentes", "Inadimplentes", "financeiro"], ["reajustes", "Reajustes", "contratos"], ["promissorias", "Notas promissórias", "financeiro"], ["cobrancas", "Boletos e Pix", "financeiro"]]],
-  ["Relatórios", [["relatorios", "Relatórios", "relatorios"]]],
-  ["Sistema", [["config", "Configurações", "config"], ["usuarios", "Usuários", "usuarios"]]],
+  ["Painel", "painel", [["painel", "Visão do dia", null], ["relatorios", "Relatórios", "relatorios"]]],
+  ["Cadastros", "clientes", [["clientes", "Clientes", "clientes"], ["imoveis", "Imóveis", "imoveis"], ["contratos", "Contratos", "contratos"], ["renda", "Compatibilidade de renda", "clientes"]]],
+  ["Financeiro", "financeiro", [["alugueis", "Aluguéis do mês", "financeiro"], ["inadimplentes", "Inadimplentes", "financeiro"], ["reajustes", "Reajustes", "contratos"], ["promissorias", "Notas promissórias", "financeiro"], ["cobrancas", "Boletos e Pix", "financeiro"]]],
+  ["Configurações", "config", [["config", "Dados e regras", "config"], ["usuarios", "Usuários", "usuarios"]]],
 ];
+const ICO = { painel: "M4 11 12 4l8 7v9H4zM10 20v-6h4v6", clientes: "M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20c0-4 3-6 6.5-6s6.5 2 6.5 6M16 4.5a3.5 3.5 0 0 1 0 6.5M18 14.5c2.2.8 3.5 2.6 3.5 5.5", financeiro: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM15 9c-.5-1-1.5-1.5-3-1.5s-3 .7-3 2.2c0 3 6 1.5 6 4.5 0 1.5-1.5 2.3-3 2.3s-2.5-.5-3-1.5M12 6v12", config: "M4 7h9M17 7h3M4 17h3M11 17h9M15 9.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM9 19.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z", seta: "M6 9l6 6 6-6" };
+const ico = k => `<svg class="ico${k === "seta" ? " cv" : ""}" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICO[k]}"/></svg>`;
+let aberto = null;
 let pg = "painel", st = { busca: "", papel: "", comp: mes1(), relDe: mes1(), relAte: addD(addM(mes1(), 1), -1), rel: "" };
-const pagOk = p => MENU.some(g => g[1].some(x => x[0] === p && (!x[2] || pode(x[2]))));
+const pagOk = p => MENU.some(g => g[2].some(x => x[0] === p && (!x[2] || pode(x[2]))));
 
 function moldura() {
   const ni = inadimplentes().length;
-  $("#raiz").innerHTML = `<div id="app"><aside><img src="logo-claro.png" alt="JM Imóveis"><nav>${MENU.map(g => { const it = g[1].filter(x => !x[2] || pode(x[2])); return it.length ? `<span class="g">${g[0]}</span>` + it.map(x => `<a href="#${x[0]}" class="${x[0] === pg ? "on" : ""}">${x[1]}${x[0] === "inadimplentes" && ni ? `<b>${ni}</b>` : ""}</a>`).join("") : ""; }).join("")}</nav>
+  $("#raiz").innerHTML = `<div id="app"><aside><img src="logo-claro.png" alt="JM Imóveis"><nav>${MENU.map(g => { const it = g[2].filter(x => !x[2] || pode(x[2])); if (!it.length) return ""; const on = it.some(x => x[0] === pg), op = aberto === null ? on : aberto === g[0], bd = g[0] === "Financeiro" && ni && !op ? `<b>${ni}</b>` : ""; return `<button type="button" class="gp ${on ? "on" : ""}" data-a="grupo" data-i="${g[0]}" aria-expanded="${op}">${ico(g[1])}${g[0]}${bd}${ico("seta")}</button>${op ? `<div class="sub">${it.map(x => `<a href="#${x[0]}" class="${x[0] === pg ? "on" : ""}"${x[0] === pg ? ' aria-current="page"' : ""}>${x[1]}${x[0] === "inadimplentes" && ni ? `<b>${ni}</b>` : ""}</a>`).join("")}</div>` : ""}`; }).join("")}</nav>
   <div class="eu"><b>${esc(EU.nome)}</b><br>${esc({ admin: "Administrador", corretor: "Corretor", financeiro: "Financeiro" }[EU.perfil])}<br><button data-a="senha">Trocar senha</button><button data-a="sair">Sair</button></div></aside><main id="v"></main></div>`;
 }
+function moldura2() { const v = $("#v")?.innerHTML; moldura(); $("#v").innerHTML = v; }
 function draw() {
   const h = location.hash.slice(1) || "painel"; pg = pagOk(h) ? h : "painel";
   moldura();
@@ -359,6 +362,7 @@ const fUs = (u = {}) => form(u.id ? "Editar usuário" : "Novo usuário", "us", `
 // ---------- ações ----------
 const fn = async (nome, body) => { const { data, error } = await sb.functions.invoke(nome, { body }); if (error) { let m = error.message; try { m = (await error.context.json()).erro || m; } catch {} throw new Error(m); } if (data?.erro) throw new Error(data.erro); return data; };
 const A = {
+  grupo(k) { const g = MENU.find(x => x[0] === k), it = g[2].filter(x => !x[2] || pode(x[2])), on = it.some(x => x[0] === pg), op = aberto === null ? on : aberto === k; if (!on && !op) { aberto = k; location.hash = it[0][0]; return; } aberto = op ? "" : k; moldura2(); },
   fecha, go(k) { if (k.startsWith("rel-")) { st.rel = k.slice(4); location.hash = "relatorios"; if (pg === "relatorios") draw(); } else location.hash = k; },
   async sair() { await sb.auth.signOut(); location.hash = ""; inicio(); },
   senha() { form("Trocar senha", "senha", F("Nova senha", "s1", "", "type=password minlength=8 required autocomplete=new-password", "w2") + F("Repita a senha", "s2", "", "type=password minlength=8 required autocomplete=new-password", "w2")); },
@@ -429,7 +433,7 @@ document.addEventListener("change", e => {
   if (t.id === "f-perfil" && t.form?.dataset.f === "us") document.querySelectorAll("#dg [name=permissoes]").forEach(c => c.checked = PADRAO[t.value].includes(c.value));
   if (t.id === "f-imovel_id" && t.form?.dataset.f === "ct") { const i = imv(t.value), p = $("#f-proprietario_id"), v = $("#f-valor"); if (i && p && !p.value) p.value = i.proprietario_id || ""; if (i && v && !v.value) v.value = i.valor; }
 });
-addEventListener("hashchange", () => { st.busca = ""; st.papel = ""; fecha(); if (EU) { draw(); scrollTo(0, 0); } });
+addEventListener("hashchange", () => { aberto = null; st.busca = ""; st.papel = ""; fecha(); if (EU) { draw(); scrollTo(0, 0); } });
 
 // ---------- entrada ----------
 function telaLogin(msg = "") {
