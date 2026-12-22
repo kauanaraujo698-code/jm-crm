@@ -16,5 +16,10 @@ Em **Edge Functions > Secrets**, cadastre:
 No Asaas, crie um webhook de cobranças apontando para
 `https://ekidiclzuibjdmqgxxcx.supabase.co/functions/v1/asaas-webhook`, com o mesmo token.
 
+## Banco de dados
+Toda a estrutura está em `supabase/migrations/`, na ordem dos nomes. Para mudar de servidor, aplique as migrações em outro projeto Supabase e troque `SB_URL` e `SB_KEY` no início de `docs/app.js`.
+
 ## Publicar
+Aplique primeiro as migrações, depois as funções e por último o site.
+
 Sirva a pasta `docs/` em qualquer hospedagem estática (GitHub Pages, Netlify, Vercel).

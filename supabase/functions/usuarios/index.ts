@@ -29,18 +29,23 @@ Deno.serve(async (req) => {
       so_proprios: !!x.so_proprios,
     });
 
+    // quem não é administrador só concede acessos que também tem
+    const excede = (p: any) => eu.perfil !== "admin" && (p.permissoes.some((x: string) => !eu.permissoes.includes(x)) || (eu.so_proprios && !p.so_proprios));
+
     if (b.acao === "criar") {
       const p = limpa(b);
       const email = String(b.email || "").trim().toLowerCase();
       if (!p.nome || !/^\S+@\S+\.\S+$/.test(email)) return json({ erro: "Informe nome e e-mail válidos" }, 400);
       if (String(b.senha || "").length < 8) return json({ erro: "A senha provisória precisa de 8 caracteres ou mais" }, 400);
       if (p.perfil === "admin" && eu.perfil !== "admin") return json({ erro: "Só um administrador cria outro administrador" }, 403);
+      if (excede(p)) return json({ erro: "Você só pode dar acessos que também tem" }, 403);
       const { data, error } = await adm.auth.admin.createUser({
         email, password: b.senha, email_confirm: true,
         user_metadata: { nome: p.nome }, app_metadata: { ...p },
       });
       if (error) return json({ erro: error.message.includes("already") ? "Já existe um usuário com esse e-mail" : error.message }, 400);
-      await adm.from("profiles").update({ ...p, ativo: true }).eq("id", data.user.id);
+      const { error: e2 } = await adm.from("profiles").update({ ...p, ativo: true }).eq("id", data.user.id);
+      if (e2) return json({ erro: "O usuário foi criado, mas os acessos não foram salvos. Edite o usuário." }, 500);
       return json({ ok: true, id: data.user.id });
     }
 
@@ -49,6 +54,7 @@ Deno.serve(async (req) => {
       const { data: alvo } = await adm.from("profiles").select("*").eq("id", b.id).single();
       if (!alvo) return json({ erro: "Usuário não encontrado" }, 404);
       if (alvo.perfil === "admin" && eu.perfil !== "admin") return json({ erro: "Só um administrador altera outro administrador" }, 403);
+      if (excede(alvo)) return json({ erro: "Este usuário tem mais acessos que você. Peça a um administrador." }, 403);
       if (b.acao === "excluir") {
         const { error } = await adm.auth.admin.deleteUser(b.id);
         if (error) return json({ erro: error.message }, 400);
@@ -56,12 +62,13 @@ Deno.serve(async (req) => {
       }
       const p = limpa(b);
       if (p.perfil === "admin" && eu.perfil !== "admin") return json({ erro: "Só um administrador cria outro administrador" }, 403);
-      await adm.from("profiles").update({ ...p, ativo: !!b.ativo }).eq("id", b.id);
-      if (b.senha) {
-        if (String(b.senha).length < 8) return json({ erro: "A senha provisória precisa de 8 caracteres ou mais" }, 400);
-        await adm.auth.admin.updateUserById(b.id, { password: b.senha });
-      }
-      await adm.auth.admin.updateUserById(b.id, { ban_duration: b.ativo ? "none" : "876000h" });
+      if (excede(p)) return json({ erro: "Você só pode dar acessos que também tem" }, 403);
+      if (!p.nome) return json({ erro: "Informe o nome" }, 400);
+      if (b.senha && String(b.senha).length < 8) return json({ erro: "A senha provisória precisa de 8 caracteres ou mais" }, 400);
+      const { error: e1 } = await adm.from("profiles").update({ ...p, ativo: !!b.ativo }).eq("id", b.id);
+      if (e1) return json({ erro: e1.message }, 400);
+      const { error: e2 } = await adm.auth.admin.updateUserById(b.id, { ban_duration: b.ativo ? "none" : "876000h", ...(b.senha ? { password: b.senha } : {}) });
+      if (e2) return json({ erro: e2.message }, 400);
       return json({ ok: true });
     }
     return json({ erro: "Ação desconhecida" }, 400);
