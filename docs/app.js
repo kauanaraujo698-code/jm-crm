@@ -218,6 +218,7 @@ function verCli(id) {
 // imóveis
 const TIPOS = ["Casa", "Apartamento", "Sobrado", "Salão comercial", "Barracão", "Terreno", "Chácara", "Kitnet", "Sala comercial"];
 const fotoUrl = f => `${SB_URL}/storage/v1/object/public/imoveis/${encodeURI(f)}`;
+const videoUrl = f => `${SB_URL}/storage/v1/object/public/videos/${encodeURI(f)}`;
 const mini = i => i.fotos?.[0] ? `<img src="${esc(fotoUrl(i.fotos[0]))}" alt="Foto do imóvel ${esc(i.codigo)}" loading="lazy" style="width:72px;height:54px;object-fit:cover;border-radius:6px;display:block">` : "";
 const podeFoto = i => veTudo() || i.corretor_id === EU.id;
 async function reduz(arq) { // reduz para no máximo 1280 px e grava em JPEG
@@ -233,6 +234,11 @@ async function novasFotos(t) {
   if (n) await upd("imoveis", id, { fotos: f });
   await carregar("imoveis"); draw(); if ($("#dg").open) A.imFotos(id);
   falha ? err(falha) : toast(`${n} foto(s) adicionada(s)`);
+}
+async function novoVideo(t) {
+  const id = t.dataset.im, a = t.files[0], ext = { "video/mp4": "mp4", "video/quicktime": "mov", "video/webm": "webm" }[a.type]; if (!ext) throw new Error("Escolha um vídeo MP4 ou MOV"); if (a.size > 52428800) throw new Error("O vídeo passa de 50 MB");
+  t.disabled = true; toast("Enviando o vídeo…"); const f = `${id}/${crypto.randomUUID()}.${ext}`, { error } = await sb.storage.from("videos").upload(f, a, { contentType: a.type, cacheControl: "31536000" }); if (error) { t.disabled = false; throw error; }
+  await upd("imoveis", id, { videos: [...(imv(id).videos || []), f] }); await carregar("imoveis"); draw(); if ($("#dg").open) A.imFotos(id); toast("Vídeo adicionado");
 }
 const STIM = ["Incompleto", "Disponível", "Reservado", "Alugado", "Vendido", "Inativo"];
 V.imoveis = () => {
@@ -443,7 +449,9 @@ const A = {
   senha() { form("Trocar senha", "senha", F("Nova senha", "s1", "", "type=password minlength=8 required autocomplete=new-password", "w2") + F("Repita a senha", "s2", "", "type=password minlength=8 required autocomplete=new-password", "w2")); },
   cliNovo() { fCli({ papeis: [] }); }, cliEd(id) { fCli(cli(id)); }, cliVer(id) { verCli(id); },
   imNovo() { fIm({}); },
-  imFotos(id) { const i = imv(id), ed = podeFoto(i); CTXIM = { id, aba: "imFotos" }; dlg(`<div class="in"><div class="row sp"><h2 style="margin:0">Fotos de ${esc(i.codigo)}</h2>${bt("fecha", "Fechar")}</div><p class="mut" style="margin:6px 0 14px">${esc(i.titulo || endImv(i))}</p>${ed ? `<label class="mut" style="display:block;margin-bottom:16px">Adicionar fotos (pode escolher várias)<input type="file" id="fotosNovas" data-im="${id}" accept="image/*" multiple></label>` : ""}<div class="row" style="align-items:flex-start;gap:12px">${(i.fotos || []).map((f, k) => `<div><a href="${esc(fotoUrl(f))}" target="_blank" rel="noopener"><img src="${esc(fotoUrl(f))}" alt="Foto ${k + 1} de ${esc(i.codigo)}" style="width:170px;height:128px;object-fit:cover;border-radius:8px;display:block"></a><div class="row" style="margin-top:6px">${k ? (ed ? bt("fotoCapa", "Usar como capa", id + "|" + f, "s") : "") : tag("Capa", "ok")}${ed ? bt("fotoDel", "Remover", id + "|" + f, "s d") : ""}</div></div>`).join("") || `<p class="mut">Nenhuma foto ainda.</p>`}</div></div>`); },
+  imFotos(id) { const i = imv(id), ed = podeFoto(i); CTXIM = { id, aba: "imFotos" }; dlg(`<div class="in"><div class="row sp"><h2 style="margin:0">Fotos de ${esc(i.codigo)}</h2>${bt("fecha", "Fechar")}</div><p class="mut" style="margin:6px 0 14px">${esc(i.titulo || endImv(i))}</p>${ed ? `<label class="mut" style="display:block;margin-bottom:16px">Adicionar fotos (pode escolher várias)<input type="file" id="fotosNovas" data-im="${id}" accept="image/*" multiple></label>` : ""}<div class="row" style="align-items:flex-start;gap:12px">${(i.fotos || []).map((f, k) => `<div><a href="${esc(fotoUrl(f))}" target="_blank" rel="noopener"><img src="${esc(fotoUrl(f))}" alt="Foto ${k + 1} de ${esc(i.codigo)}" style="width:170px;height:128px;object-fit:cover;border-radius:8px;display:block"></a><div class="row" style="margin-top:6px">${k ? (ed ? bt("fotoCapa", "Usar como capa", id + "|" + f, "s") : "") : tag("Capa", "ok")}${ed ? bt("fotoDel", "Remover", id + "|" + f, "s d") : ""}</div></div>`).join("") || `<p class="mut">Nenhuma foto ainda.</p>`}</div>
+    <h3 style="margin-top:22px">Vídeos</h3>${ed ? `<label class="mut" style="display:block;margin-bottom:16px">Adicionar vídeo (MP4 ou MOV, até 50 MB)<input type="file" id="videoNovo" data-im="${id}" accept="video/mp4,video/quicktime,video/webm"></label>` : ""}<div class="row" style="align-items:flex-start;gap:12px">${(i.videos || []).map(f => `<div><video controls playsinline preload="metadata" src="${esc(videoUrl(f))}#t=0.5" class="vim"></video>${ed ? `<div class="row" style="margin-top:6px">${bt("videoDel", "Remover", id + "|" + f, "s d")}</div>` : ""}</div>`).join("") || `<p class="mut">Nenhum vídeo ainda.</p>`}</div></div>`); },
+  async videoDel(k) { if (!confirm("Remover este vídeo do cadastro?")) return; const [id, x] = k.split("|"); await upd("imoveis", id, { videos: imv(id).videos.filter(f => f !== x) }); await sb.storage.from("videos").remove([x]); await carregar("imoveis"); draw(); A.imFotos(id); toast("Vídeo removido"); },
   async fotoCapa(k) { const [id, x] = k.split("|"); await upd("imoveis", id, { fotos: [x, ...imv(id).fotos.filter(f => f !== x)] }); await carregar("imoveis"); draw(); A.imFotos(id); },
   async fotoDel(k) { const [id, x] = k.split("|"); await upd("imoveis", id, { fotos: imv(id).fotos.filter(f => f !== x) }); await sb.storage.from("imoveis").remove([x]); await carregar("imoveis"); draw(); A.imFotos(id); toast("Foto removida"); },
   imImp() { form("Importar imóveis", "imimp", `<p class="w mut">Escolha o arquivo .json preparado pela Criar Araújo. Os imóveis entram como "Incompleto". Os que já foram importados não se repetem.</p><label class="w">Arquivo<input type="file" name="arq" id="f-arq" accept=".json" required></label>`, "Importar"); }, imEd(id) { CTXIM = { id, aba: "imEd" }; fIm(imv(id)); }, rendaIm(id) { compativeis(id); },
@@ -539,6 +547,7 @@ document.addEventListener("input", e => {
 document.addEventListener("change", e => {
   const t = e.target;
   if (t.id === "fotosNovas" && t.files.length) novasFotos(t).catch(err);
+  if (t.id === "videoNovo" && t.files.length) novoVideo(t).catch(err);
   if (t.id === "papel") { st.papel = t.value; draw(); }
   if (t.id === "ordem") { st.ordem = t.value; draw(); }
   if (t.id === "comp" && t.value) { st.comp = t.value + "-01"; st.relDe = st.comp; st.relAte = addD(addM(st.comp, 1), -1); draw(); }
