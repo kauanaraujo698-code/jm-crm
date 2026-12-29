@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex"><title>Tour virtual: exemplo | JM Imóveis</title><link rel="icon" href="icone-192.png">
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:#0b1424;color:#fff;font:16px/1.4 Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden}
+button{font:inherit;color:inherit;cursor:pointer}:focus-visible{outline:3px solid #78aaff;outline-offset:2px}
+#v{position:fixed;inset:0;touch-action:none;cursor:grab}#v.g{cursor:grabbing}canvas{width:100%;height:100%;display:block}
+header{position:fixed;inset:0 0 auto;padding:max(12px,env(safe-area-inset-top)) 16px 34px;display:flex;gap:14px;align-items:flex-start;justify-content:space-between;background:linear-gradient(#0b1424d9,#0b142400);pointer-events:none}header>*{pointer-events:auto}
+header img{height:40px;display:block}h1{font-size:17px;margin:0;font-weight:650;text-wrap:balance}header p{margin:1px 0 0;font-size:14px;color:#d5deee}.t{display:flex;gap:14px;align-items:center;min-width:0}
+.m{display:flex;background:#0b1424cc;border:1px solid #ffffff30;border-radius:99px;padding:3px;flex:none}.m button{border:0;background:none;border-radius:99px;padding:8px 15px;font-size:14px;font-weight:600;min-height:40px}.m .on{background:#fff;color:#0f1b33}
+.s{position:absolute;left:0;top:0;border:0;background:none;padding:0;display:grid;justify-items:center;gap:6px;will-change:transform;text-shadow:0 1px 4px #000}.s i{width:52px;height:52px;border-radius:50%;background:#fffffff0;display:grid;place-items:center;box-shadow:0 2px 14px #0007;transition:transform .15s}.s:hover i{transform:scale(1.1)}.s svg{width:24px;height:24px;fill:none;stroke:#1b4fb8;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}.s span{background:#0b1424cc;border-radius:99px;padding:3px 12px;font-size:14px;font-weight:600;white-space:nowrap}
+footer{position:fixed;inset:auto 0 0;padding:46px 16px max(14px,env(safe-area-inset-bottom));background:linear-gradient(#0b142400,#0b1424e6);pointer-events:none}footer>*{pointer-events:auto}
+#a{margin:0 0 10px;font-size:14px;color:#e3e9f5;max-width:62ch}#r{display:flex;gap:8px;overflow-x:auto;padding:3px;scrollbar-width:none}#r button{flex:none;width:104px;border:2px solid #ffffff40;border-radius:9px;padding:0;background:#16233d;overflow:hidden;text-align:left}#r .on{border-color:#fff}#r img{width:100%;height:58px;object-fit:cover;display:block}#r span{display:block;font-size:13px;font-weight:600;padding:4px 8px 5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#c{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);background:#0b1424d9;border-radius:99px;padding:9px 18px;font-size:15px;transition:opacity .4s;pointer-events:none;white-space:nowrap}#c.x{opacity:0}
+@media(max-width:700px){header{flex-wrap:wrap;gap:9px}header img{height:30px}h1{font-size:15px}.m{width:100%}.m button{flex:1;padding:8px 6px}#r button{width:88px}#r img{height:50px}#a{font-size:13px}}
+</style></head><body>
+<div id="v" role="application" aria-label="Tour virtual. Arraste ou use as setas do teclado para olhar em volta" tabindex="0"><canvas id="k"></canvas><div id="h"></div></div>
+<header><div class="t"><img src="logo-claro.png" alt="JM Imóveis"><div><h1 id="n"></h1><p id="p"></p></div></div><div class="m" role="group" aria-label="Exemplo"><button data-m="casa">Casa da JM</button><button data-m="real">360 de verdade</button></div></header>
+<footer><p id="a"></p><div id="r"></div></footer><div id="c" role="status">Carregando…</div>
+<script>
+const $=s=>document.querySelector(s),F="https://ekidiclzuibjdmqgxxcx.supabase.co/storage/v1/object/public/imoveis/042a28c5-0ba7-42fd-a683-7c4914a676cd/",G=n=>`https://dl.polyhaven.org/file/ph-assets/HDRIs/extra/Tonemapped%20JPG/${n}.jpg`,A=Math.PI/180;
+// casa: foto comum com o ângulo aproximado da lente; s = setas [posição x, y na foto de 0 a 1, destino]
+const T={casa:{n:"Casa de alto padrão no Jardim São Domingos",a:"Exemplo montado com fotos comuns do cadastro: você olha só até a borda da foto, e a ordem dos cômodos é ilustrativa. Em “360 de verdade” dá para girar por completo.",q:{
+ piscina:{n:"Piscina",f:"9d07e231-96db-414c-8996-c45941f6fcd8",g:98,s:[[.56,.47,"gourmet"]]},
+ gourmet:{n:"Área gourmet",f:"e2606c4f-d92b-4574-9385-17b0c3fad723",g:98,s:[[.1,.6,"piscina"],[.62,.66,"jantar"]]},
+ jantar:{n:"Sala de jantar",f:"70ebb38d-b7a1-46ea-883c-5259f27cfcb7",g:98,s:[[.1,.5,"gourmet"],[.44,.8,"sala"],[.86,.62,"cozinha"]]},
+ cozinha:{n:"Cozinha",f:"3f9724f4-87aa-4ab5-aa9b-2e5f7f03c671",g:98,s:[[.28,.78,"jantar"]]},
+ sala:{n:"Sala de estar",f:"67aa5d8e-2df6-4892-b434-5fc22efdcdf8",g:98,s:[[.62,.45,"escritorio"],[.3,.8,"jantar"]]},
+ escritorio:{n:"Escritório",f:"ee2ead0c-4556-433c-bac7-23d28c2c8096",g:98,s:[[.5,.78,"sala"],[.9,.55,"banheiro"]]},
+ banheiro:{n:"Banheiro",f:"a0d18df1-248b-4a36-b3ec-6cb126500abe",g:98,s:[[.42,.84,"escritorio"]]}}},
+real:{n:"Casa de demonstração em 360 graus",a:"Fotos 360 reais, de acervo livre (Poly Haven). Não é imóvel da JM. É assim que fica com a câmera 360: gire para todos os lados, olhe para o teto e para o chão.",q:{
+ r_sala:{n:"Sala",e:"lythwood_lounge",o:.62,s:[[.655,.56,"r_varanda"],[.4,.56,"r_quarto"]]},
+ r_quarto:{n:"Quarto",e:"lythwood_room",o:.58,s:[[.18,.56,"r_sala"]]},
+ r_varanda:{n:"Área externa",e:"lythwood_terrace",o:.5,s:[[.53,.55,"r_sala"],[.25,.55,"r_jardim"]]},
+ r_jardim:{n:"Jardim",e:"lythwood_field",o:.2,s:[[.2,.54,"r_varanda"]]}}}};
+const cv=$("#k"),gl=cv.getContext("webgl2",{antialias:false,preserveDrawingBuffer:false}),calmo=matchMedia("(prefers-reduced-motion:reduce)").matches;
+let modo="casa",at=null,ant=null,mix=1,yaw=0,pit=0,fov=60,alvo=60,vy=0,vp=0,tex={},hot=[],passeio=!calmo,sujo=true,pedido=0;
+const sh=(t,s)=>{const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(o));return o};let U={};
+if(gl){const p=gl.createProgram();gl.attachShader(p,sh(gl.VERTEX_SHADER,`#version 300 es
+out vec2 q;void main(){vec2 v=vec2((gl_VertexID<<1)&2,gl_VertexID&2);q=v*2.-1.;gl_Position=vec4(q,0,1);}`));
+gl.attachShader(p,sh(gl.FRAGMENT_SHADER,`#version 300 es
+precision highp float;in vec2 q;out vec4 c;uniform sampler2D a,b;uniform vec4 ca,cb;uniform vec2 ta,tb;uniform float asp,m;
+vec3 cor(sampler2D s,vec4 k,vec2 t){float f=tan(k.z*.5);vec3 d=normalize(vec3(q.x*asp*f,q.y*f,-1.));float cp=cos(k.y),sp=sin(k.y),cy=cos(k.x),sy=sin(k.x);d=vec3(d.x,cp*d.y-sp*d.z,sp*d.y+cp*d.z);d=vec3(cy*d.x-sy*d.z,d.y,sy*d.x+cy*d.z);
+if(t.x<.5){float u=atan(d.x,-d.z)/6.2831853+.5+k.w;vec2 x=vec2(u,acos(clamp(d.y,-1.,1.))/3.14159265);vec2 dx=dFdx(x),dy=dFdy(x);dx.x-=round(dx.x);dy.x-=round(dy.x);return textureGrad(s,x,dx,dy).rgb;}
+float h=tan(t.y*.5);if(d.z>-.02)return vec3(.05,.08,.14);vec2 x=vec2(d.x,-d.y)/-d.z/h*.5+.5;vec2 o=max(vec2(0.),abs(x-.5)-.5);float e=max(o.x,o.y);vec2 z=1.-abs(1.-mod(x+2.,2.));vec3 r=textureLod(s,z,e>0.?min(7.,2.5+e*30.):0.).rgb;vec3 n=e>0.?r*mix(.8,.25,clamp(e*4.,0.,1.)):texture(s,x).rgb;return n;}
+void main(){c=vec4(mix(cor(b,cb,tb),cor(a,ca,ta),m),1);}`));gl.linkProgram(p);gl.useProgram(p);for(const n of["a","b","ca","cb","ta","tb","asp","m"])U[n]=gl.getUniformLocation(p,n);gl.uniform1i(U.a,0);gl.uniform1i(U.b,1);gl.bindVertexArray(gl.createVertexArray())}
+const carrega=(k,c)=>tex[k]??=(async()=>{const u=c.f?F+c.f+".webp":G(c.e),b=await(await fetch(u).then(r=>{if(!r.ok)throw 0;return r})).blob(),mx=Math.min(4096,gl.getParameter(gl.MAX_TEXTURE_SIZE)),i=await createImageBitmap(b,c.e?{resizeWidth:mx,resizeHeight:mx/2,resizeQuality:"high"}:{}),t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,i);gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);if(!c.e)gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);const an=gl.getExtension("EXT_texture_filter_anisotropic");if(an)gl.texParameterf(gl.TEXTURE_2D,an.TEXTURE_MAX_ANISOTROPY_EXT,4);i.close();return t})().catch(e=>{delete tex[k];throw e});
+// seta: direção no espaço a partir da posição na foto
+const dir=(c,x,y)=>{if(c.e){const u=(x-.5)*2*Math.PI,v=y*Math.PI;return[Math.sin(v)*Math.sin(u-(c.o-.5)*2*Math.PI),Math.cos(v),-Math.sin(v)*Math.cos(u-(c.o-.5)*2*Math.PI)]}const h=Math.tan(c.g*A/2);return[(x-.5)*2*h,-(y-.5)*2*h,-1]};
+async function vai(k,rapido){const c=T[modo].q[k],p=++pedido,av=setTimeout(()=>{$("#c").textContent=c.e?"Carregando a foto 360…":"Carregando…";$("#c").classList.remove("x")},rapido?0:250);let t;try{t=await carrega(k,c)}catch{clearTimeout(av);$("#c").textContent="Não foi possível abrir este ambiente. Toque nele de novo.";$("#c").classList.remove("x");return}clearTimeout(av);if(p!==pedido)return;$("#c").classList.add("x");
+ ant=at&&{...at,yaw,pit,fov};at={k,c,t};yaw=0;pit=0;vy=vp=0;mix=ant&&!calmo?0:1;alvo=base();fov=calmo?alvo:alvo+9;$("#p").textContent=(modo==="casa"?"JM-147 · ":"")+c.n;[...$("#r").children].forEach(b=>{const on=b.dataset.k===k;b.classList.toggle("on",on);b.setAttribute("aria-current",on);if(on)b.scrollIntoView({block:"nearest",inline:"center",behavior:calmo?"auto":"smooth"})});
+ $("#h").innerHTML="";hot=c.s.map(([x,y,d])=>{const b=document.createElement("button");b.className="s";b.innerHTML=`<i><svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg></i><span>${T[modo].q[d].n}</span>`;b.setAttribute("aria-label","Ir para "+T[modo].q[d].n);b.onclick=()=>{passeio=false;vai(d)};b.style.visibility="hidden";$("#h").append(b);return{b,d:dir(c,x,y)}});sujo=true;for(const[,,d]of c.s)if(!c.e)carrega(d,T[modo].q[d]).catch(()=>{})}
+const largo=()=>innerWidth/innerHeight;
+function base(){const c=at?.c;if(c?.e)return largo()>1?72:80;return Math.min(66,2*Math.atan(Math.tan(37*A)/largo())/A)}
+function limita(){const c=at.c;pit=Math.max(-85*A,Math.min(85*A,pit));if(c.e)return;const g=c.g*A/2,y=Math.atan(Math.tan(fov*A/2)*largo()),v=fov*A/2,f=5*A;const my=Math.max(4*A,g-y+f),mp=Math.max(3*A,g-v+f);yaw=Math.max(-my,Math.min(my,yaw));pit=Math.max(-mp,Math.min(mp,pit))}
+function abre(m){modo=m;at&&(at=null);ant=null;const t=T[m];document.querySelectorAll("[data-m]").forEach(b=>{b.classList.toggle("on",b.dataset.m===m);b.setAttribute("aria-pressed",b.dataset.m===m)});$("#n").textContent=t.n;$("#a").textContent=t.a;$("#r").innerHTML=Object.entries(t.q).map(([k,c])=>`<button data-k="${k}">${c.f?`<img alt="" src="${F+c.f}.webp">`:""}<span>${c.n}</span></button>`).join("");$("#h").innerHTML="";hot=[];passeio=!calmo;vai(Object.keys(t.q)[0],1)}
+$("#r").onclick=e=>{const b=e.target.closest("[data-k]");if(b){passeio=false;vai(b.dataset.k)}};document.querySelectorAll("[data-m]").forEach(b=>b.onclick=()=>abre(b.dataset.m));
+const v=$("#v"),P=new Map();let dist=0;
+v.addEventListener("pointerdown",e=>{if(e.target.closest(".s"))return;P.set(e.pointerId,[e.clientX,e.clientY]);v.setPointerCapture(e.pointerId);v.classList.add("g");passeio=false;vy=vp=0;dist=0});
+v.addEventListener("pointermove",e=>{const o=P.get(e.pointerId);if(!o||!at)return;const n=[e.clientX,e.clientY];P.set(e.pointerId,n);if(P.size===2){const[a,b]=[...P.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]);if(dist)zoom((dist-d)*.12);dist=d;return}const k=fov*A/innerHeight;vy=-(n[0]-o[0])*k;vp=(n[1]-o[1])*k;yaw+=vy;pit+=vp;sujo=true});
+for(const t of["pointerup","pointercancel"])v.addEventListener(t,e=>{P.delete(e.pointerId);dist=0;if(!P.size)v.classList.remove("g")});
+const zoom=d=>{const b=base();alvo=Math.max(b*.5,Math.min(at?.c.e?90:b,alvo+d));sujo=true};v.addEventListener("wheel",e=>{e.preventDefault();passeio=false;zoom(e.deltaY*.04)},{passive:false});
+addEventListener("keydown",e=>{const m={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,1],ArrowDown:[0,-1]}[e.key];if(m&&at){e.preventDefault();passeio=false;vy=m[0]*.022;vp=m[1]*.022;sujo=true}if(e.key==="+"||e.key==="=")zoom(-6);if(e.key==="-")zoom(6)});
+addEventListener("resize",()=>{alvo=base();sujo=true});
+let t0=0;function quadro(t){requestAnimationFrame(quadro);const dt=Math.min(.05,(t-t0)/1000);t0=t;if(!at)return;
+ if(passeio){at.c.e?yaw+=dt*.07:yaw=Math.sin(t/3800)*12*A;sujo=true}
+ if(!P.size&&(Math.abs(vy)+Math.abs(vp)>1e-5)){yaw+=vy;pit+=vp;const k=Math.exp(-dt*5);vy*=k;vp*=k;sujo=true}
+ if(Math.abs(alvo-fov)>.02){fov+=(alvo-fov)*(1-Math.exp(-dt*7));sujo=true}if(mix<1){mix=Math.min(1,mix+dt/.55);sujo=true}if(!sujo)return;sujo=false;limita();
+ const d=Math.min(devicePixelRatio||1,2),w=Math.round(innerWidth*d),h=Math.round(innerHeight*d);if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}gl.viewport(0,0,w,h);const o=ant||{...at,yaw,pit,fov},e=x=>x.c.e?x.c.o-.5:0;
+ gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,at.t);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,o.t);gl.uniform4f(U.ca,yaw,pit,fov*A,e(at));gl.uniform4f(U.cb,o.yaw,o.pit,o.fov*A*(1-.25*mix),e(o));gl.uniform2f(U.ta,at.c.e?0:1,(at.c.g||0)*A);gl.uniform2f(U.tb,o.c.e?0:1,(o.c.g||0)*A);gl.uniform1f(U.asp,w/h);gl.uniform1f(U.m,mix*mix*(3-2*mix));gl.drawArrays(gl.TRIANGLES,0,3);
+ const f=Math.tan(fov*A/2),cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pit),sp=Math.sin(pit);for(const{b,d:[x,y,z]}of hot){const X=cy*x+sy*z,Z=-sy*x+cy*z,Y=cp*y+sp*Z,W=-sp*y+cp*Z,px=X/-W/f/(innerWidth/innerHeight),py=Y/-W/f,ok=W<0&&Math.abs(px)<1.05&&Math.abs(py)<1.05&&mix>.5;b.style.visibility=ok?"visible":"hidden";if(ok)b.style.transform=`translate(${(px+1)/2*innerWidth}px,${(1-py)/2*innerHeight}px) translate(-50%,-26px)`}}
+if(gl){abre(location.hash==="#360"?"real":"casa");requestAnimationFrame(quadro)}else $("#c").textContent="Este navegador não abre o tour. Tente pelo Chrome ou Safari atualizado.";
+</script></body></html>
