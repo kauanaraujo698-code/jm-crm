@@ -12,8 +12,8 @@ const log = P({ level: process.env.LOG || "info", base: undefined }), mudo = P({
 if (TOKEN.length < 32 || !/^https?:\/\//.test(FUNCAO_URL)) { log.fatal("Faltam TOKEN ou FUNCAO_URL"); process.exit(1); }
 const EU = randomUUID(), espera = ms => new Promise(r => setTimeout(r, ms));
 
-async function funcao(corpo, ms = 60000) {
-  const r = await fetch(FUNCAO_URL, { method: "POST", headers: { "Content-Type": "application/json", "x-jm-token": TOKEN }, body: JSON.stringify(corpo), signal: AbortSignal.timeout(ms) });
+async function funcao(corpo, ms = 60000, fim = "") {
+  const r = await fetch(FUNCAO_URL + fim, { method: "POST", headers: { "Content-Type": "application/json", "x-jm-token": TOKEN }, body: JSON.stringify(corpo), signal: AbortSignal.timeout(ms) });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) { const e = new Error(j.erro || "função respondeu " + r.status); e.status = r.status; throw e; }
   return j;
@@ -26,8 +26,8 @@ async function anda() {
   if (andando) return; andando = true;
   while (fila.length) {
     for (let n = 0; ; n++) {
-      try { await funcao(fila[0]); break; }
-      catch (e) { log.warn({ evento: fila[0].event, erro: e.message, tentativa: n + 1 }, "evento não entregue"); if (n >= 7) break; await espera(Math.min(60000, 1000 * 2 ** n)); }
+      try { await funcao(fila[0], 60000, fila[0].event === "midias" ? "-midia" : ""); break; }
+      catch (e) { log.warn({ evento: fila[0].event, erro: e.message, tentativa: n + 1 }, "evento não entregue"); if (n >= (fila[0].event === "midias" ? 2 : 7)) break; await espera(Math.min(60000, 1000 * 2 ** n)); }
     }
     fila.shift();
   }
@@ -104,6 +104,7 @@ async function liga() {
       const chats = []; for (const j of new Set([...(d.chats || []), ...(d.contacts || [])].map(c => c.id))) if (pessoa(j)) { const t = await tel(j); if (t.endsWith("@s.whatsapp.net")) chats.push({ remoteJid: t, remoteLid: j.endsWith("@lid") ? j : "", name: nomes.get(j) || null }); }
       for (let i = 0; i < chats.length; i += 500) manda("chats.set", chats.slice(i, i + 500));
       const l = []; for (const m of d.messages || []) { const j = m.key?.remoteJid; if (!pessoa(j)) continue; const e = enxuta(m); if (e) { e.key.remoteJid = await tel(j); e.pushName ||= nomes.get(j) || null; l.push(e); } }
+      const md = (d.messages || []).filter(m => pessoa(m.key?.remoteJid)).map(midiaDe).filter(Boolean); for (let i = 0; i < md.length; i += 200) manda("midias", md.slice(i, i + 200));
       const pct = d.progress ?? undefined; log.info({ conversas: chats.length, mensagens: l.length, progresso: pct }, "histórico recebido");
       for (let i = 0; i < Math.max(l.length, pct ? 1 : 0); i += 500) manda("messages.set", l.slice(i, i + 500), i + 500 >= l.length ? { progress: pct } : {});
     } catch (e) { log.error({ erro: e.message }, "histórico"); }
@@ -112,11 +113,44 @@ async function liga() {
     for (const m of messages) try {
       if (!pessoa(m.key?.remoteJid)) continue; const e = enxuta(m); if (!e) continue;
       if (m.key.remoteJid.endsWith("@lid") && !m.key.remoteJidAlt) { const pn = await s.signalRepository.lidMapping.getPNForLID(m.key.remoteJid).catch(() => null); if (pn) e.key.remoteJidAlt = B.jidNormalizedUser(pn); }
-      const a = B.normalizeMessageContent(m.message)?.audioMessage;
-      if (a && !m.key.fromMe && Number(a.seconds || 0) <= 180 && Number(a.fileLength || 0) < 3e6 && Date.now() / 1000 - e.messageTimestamp < 900) try { const b = await B.downloadMediaMessage(m, "buffer", {}, { logger: mudo, reuploadRequest: s.updateMediaMessage }); e.audio = { tipo: String(a.mimetype || "audio/ogg").split(";")[0], dados: b.toString("base64") }; } catch (x) { log.warn({ erro: x.message }, "áudio não baixado"); }
+      const md = midiaDe(m), nova = Date.now() / 1000 - e.messageTimestamp < 900; let b = null; if (md) manda("midias", [md]);
+      if (md?.info.t === "audio" && nova && !m.key.fromMe && md.info.seg <= 180 && md.info.tam < 3e6) try { b = await baixa(s, m); e.audio = { tipo: md.info.mime, dados: b.toString("base64") }; } catch (x) { log.warn({ erro: x.message }, "áudio não baixado"); }
       manda("messages.upsert", e);
+      if (md && nova && ["imagem", "audio", "figurinha"].includes(md.info.t) && md.info.tam < 5e6) guardando = guardando.then(() => guarda(s, m, md, b)).catch(x => log.warn({ erro: x.message }, "arquivo não guardado; baixa ao abrir"));
     } catch (x) { log.error({ erro: x.message }, "mensagem"); }
   });
+}
+// ---------- fotos, áudios, vídeos e documentos ----------
+const TIPO = { imageMessage: "imagem", videoMessage: "video", ptvMessage: "video", audioMessage: "audio", documentMessage: "documento", stickerMessage: "figurinha" }, LIMITE = 25 * 1048576;
+// descrição para a tela e "ref", o necessário para baixar depois; visualização única fica de fora
+function midiaDe(m) {
+  if (!m.key?.id || Object.keys(m.message || {}).some(k => k.startsWith("viewOnce"))) return null;
+  const c = B.normalizeMessageContent(m.message), k = c && Object.keys(TIPO).find(k => c[k]); if (!k) return null;
+  const x = c[k]; if (x.viewOnce || !x.mediaKey?.length || !(x.directPath || x.url)) return null;
+  const mini = ["imagem", "video"].includes(TIPO[k]) && x.jpegThumbnail?.length && x.jpegThumbnail.length < 6000 ? Buffer.from(x.jpegThumbnail).toString("base64") : undefined;
+  const o = {}; for (const n of ["url", "directPath", "mediaKey", "mimetype", "fileSha256", "fileEncSha256"]) if (x[n] != null) o[n] = x[n];
+  return { id: m.key.id, info: { t: TIPO[k], mime: String(x.mimetype || "").split(";")[0].slice(0, 100), nome: x.fileName ? String(x.fileName).slice(0, 150) : undefined, seg: Number(x.seconds) || undefined, tam: Number(B.toNumber(x.fileLength)) || 0, larg: x.width || undefined, alt: x.height || undefined, mini },
+    ref: txt({ key: { remoteJid: m.key.remoteJid, fromMe: !!m.key.fromMe, id: m.key.id, participant: m.key.participant || undefined }, message: { [k]: o } }) };
+}
+// se o arquivo já saiu do WhatsApp, a biblioteca pede ao celular para enviar de novo
+async function baixa(s, m, ms = 60000) {
+  const p = (async () => {
+    const f = await B.downloadMediaMessage(m, "stream", {}, { logger: mudo, reuploadRequest: s.updateMediaMessage }), l = []; let n = 0;
+    for await (const x of f) { if ((n += x.length) > LIMITE) { f.destroy(); throw erro(413, "Arquivo grande demais"); } l.push(x); }
+    return Buffer.concat(l);
+  })(); p.catch(() => {});
+  return Promise.race([p, espera(ms).then(() => { throw erro(504, "O celular não respondeu. Confira se ele está ligado e com internet"); })]);
+}
+async function sobe(url, b, mime) {
+  if (new URL(url).origin !== new URL(FUNCAO_URL).origin) throw erro(400, "Destino inválido");
+  const r = await fetch(url, { method: "PUT", headers: { "Content-Type": mime || "application/octet-stream", "cache-control": "max-age=31536000" }, body: b, signal: AbortSignal.timeout(60000) });
+  if (!r.ok) throw erro(502, "O arquivo não foi guardado (" + r.status + ")");
+}
+let guardando = Promise.resolve(); // um arquivo por vez
+async function guarda(s, m, md, b) {
+  b ||= await baixa(s, m); const d = await funcao({ acao: "destino", mime: md.info.mime }, 20000, "-midia");
+  await sobe(d.url, b, md.info.mime); while (fila.some(f => f.data?.[0] === md)) await espera(200); // a descrição precisa chegar antes
+  await funcao({ acao: "pronto", id: md.id, arq: d.arq }, 20000, "-midia");
 }
 // só o que o sistema usa: texto ou o tipo do anexo
 function enxuta(m) {
@@ -153,6 +187,12 @@ const srv = http.createServer(async (q, r) => {
     if (rota === "POST /conectar") { if (!sock) { tentativas = 0; await liga(); } for (let i = 0; i < 40 && !qr && estado === "conectando"; i++) await espera(500); return sai(200, { estado, qr, motivo }); }
     if (rota === "POST /sair") { const s = sock; if (s && estado === "open") await Promise.race([s.logout().catch(() => {}), espera(8000)]); if (sock === s) sock = null; try { s?.end(undefined); } catch {} clearTimeout(tVolta); clearTimeout(tQueda); tQueda = null; qr = null; await limpa(); estado = "desconectado"; return sai(200, { ok: true }); }
     if (rota === "POST /enviar") { const n = String(b.number || "").replace(/\D/g, ""), x = String(b.text || "").trim(); if (!/^\d{10,15}$/.test(n) || !x || x.length > 4000) throw erro(400, "Mensagem ou número inválido"); return sai(200, await envia(n, x)); }
+    if (rota === "POST /midia") {
+      if (estado !== "open") throw erro(503, "O WhatsApp não está conectado");
+      const m = obj(b.ref); let a;
+      try { a = await baixa(sock, m); } catch (e) { const c = e.http || e.output?.statusCode; if (c === 413 || c === 504) throw e; log.warn({ codigo: c, erro: e.message }, "arquivo não baixado"); throw [403, 404, 410].includes(c) ? erro(410, "O arquivo não está mais no celular") : erro(502, "O WhatsApp não entregou o arquivo. Tente de novo"); }
+      await sobe(b.url, a, b.mime); return sai(200, { ok: true, tam: a.length });
+    }
     sai(404, { erro: "não existe" });
   } catch (e) { log.warn({ rota: q.url, erro: e.message }, "pedido recusado"); sai(e.http || 500, { erro: e.message }); }
 });
