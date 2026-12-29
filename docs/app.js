@@ -269,8 +269,9 @@ const fCt = (k = {}) => form(k.id ? "Editar contrato" : "Novo contrato", "ct", `
 // compatibilidade de renda
 let rsel = { c: "", i: "", f: "", e: "" };
 V.renda = () => {
+  if (QB.aba !== "cadastrado") return buscaRapida();
   const c = cli(rsel.c), i = imv(rsel.i), f = cli(rsel.f), r = c && i ? analisar(c, i, f, rsel.e === "" ? undefined : N(rsel.e)) : null;
-  return topo("Compatibilidade de renda") + `<section class="pn"><div class="in"><div class="fm">
+  return topo("Compatibilidade de renda") + abasRenda() + `<section class="pn"><div class="in"><div class="fm">
   ${FS("Cliente", "rc", clis(rsel.c), "w2")}${FS("Imóvel", "ri", opt(D.imoveis.filter(x => x.status !== "Vendido").map(x => [x.id, `${imvCurto(x)} · ${R(x.valor)}`]), rsel.i, "Escolha o imóvel"), "w2")}
   ${i?.finalidade === "Venda" ? F("Entrada (R$)", "re", rsel.e, `type=number min=0 step=0.01 placeholder="${R(N(i.valor) * N(CFG.fin_entrada_min_pct) / 100)}"`) : FS("Fiador (opcional)", "rf", clis(rsel.f), "w2")}</div>
   ${r ? `<div class="res ${corRes(r.resultado)}"><strong>${r.resultado}</strong>${r.itens.map(x => `<p style="margin-top:6px">${tag(x[2], corRes(x[2]))} <b>${x[0]}:</b> ${esc(x[1])}</p>`).join("")}</div><div class="row">${bt("rendaSalva", "Registrar análise", "", "p")}<span class="mut">Fica no cadastro do cliente, com data e responsável.</span></div>` : `<p class="mut" style="margin-top:12px">Escolha o cliente e o imóvel para ver o resultado.</p>`}
@@ -446,7 +447,7 @@ const A = {
   imImp() { form("Importar imóveis", "imimp", `<p class="w mut">Escolha o arquivo .json preparado pela Criar Araújo. Os imóveis entram como "Incompleto". Os que já foram importados não se repetem.</p><label class="w">Arquivo<input type="file" name="arq" id="f-arq" accept=".json" required></label>`, "Importar"); }, imEd(id) { fIm(imv(id)); }, rendaIm(id) { compativeis(id); },
   ctNovo() { fCt({}); }, ctEd(id) { fCt(ctr(id)); }, reaj(id) { fReaj(id); },
   rendaDe(id) { rsel = { c: id, i: "", f: "", e: "" }; fecha(); location.hash = "renda"; if (pg === "renda") draw(); },
-  rendaPar(k) { const [c, i] = k.split("|"); rsel = { c, i, f: "", e: "" }; fecha(); location.hash = "renda"; if (pg === "renda") draw(); },
+  rendaPar(k) { QB.aba = "cadastrado"; const [c, i] = k.split("|"); rsel = { c, i, f: "", e: "" }; fecha(); location.hash = "renda"; if (pg === "renda") draw(); },
   async rendaSalva() { const c = cli(rsel.c), i = imv(rsel.i), f = cli(rsel.f), r = analisar(c, i, f, rsel.e === "" ? undefined : N(rsel.e)); await ins("analises_renda", { cliente_id: c.id, imovel_id: i.id, fiador_id: f?.id || null, resultado: r.resultado, detalhes: { itens: r.itens, resumo: r.resumo, regras: { ...CFG } } }); await carregar("analises_renda"); toast("Análise registrada no cadastro do cliente"); },
   async gerar() { const n = await q(sb.rpc("gerar_alugueis", { p_comp: st.comp })); await carregar("alugueis"); draw(); toast(n ? `${n} aluguel(is) gerado(s)` : "Nenhum aluguel novo: o mês já estava gerado"); },
   baixa(id) { fBaixa(D.alugueis.find(a => a.id === id)); },
@@ -548,7 +549,7 @@ addEventListener("hashchange", () => { menuCel = true; clearTimeout(tb); aberto 
 
 // ---------- entrada ----------
 function limpar() { // nada da sessão anterior fica na memória nem na tela
-  EU = null; CFG = {}; [...T, "conversas"].forEach(t => D[t] = []); FOLHA = null; IMP = null; VST = null; CIT = []; MS = []; TS = []; PRES = {}; cvSel = ""; stW = null; prev = null; NP = null; APS = []; nCarr = false; sim = { im: "", v: "", e: "", a: "", j: "" }; st = st0(); rsel = { c: "", i: "", f: "", e: "" }; RELDATA = null; aberto = null; clearTimeout(tb); fecha(); $("#dg").innerHTML = ""; $("#to").textContent = ""; history.replaceState(null, "", location.pathname);
+  EU = null; CFG = {}; [...T, "conversas"].forEach(t => D[t] = []); FOLHA = null; IMP = null; VST = null; CIT = []; MS = []; TS = []; PRES = {}; cvSel = ""; stW = null; prev = null; NP = null; APS = []; nCarr = false; sim = { im: "", v: "", e: "", a: "", j: "" }; st = st0(); rsel = { c: "", i: "", f: "", e: "" }; QB = qb0(); RELDATA = null; aberto = null; clearTimeout(tb); fecha(); $("#dg").innerHTML = ""; $("#to").textContent = ""; history.replaceState(null, "", location.pathname);
 }
 function telaLogin(msg = "") {
   $("#raiz").innerHTML = `<div class="lg"><img src="logo.png" alt="JM Imóveis"><form data-f="login"><h1 style="font-size:24px">Entrar no sistema</h1>${msg ? `<p class="bad">${esc(msg)}</p>` : ""}<label class="mut">E-mail<input name="email" type="email" required autocomplete="username"></label><label class="mut">Senha<input name="senha" type="password" required autocomplete="current-password"></label><button class="bt p">Entrar</button><button type="button" class="bt" data-a="esqueci">Esqueci a senha</button></form></div>`;
